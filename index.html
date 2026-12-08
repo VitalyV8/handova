@@ -1140,6 +1140,346 @@ function closeRooms(G,reg,vs,r){const{W,H,out}=G;const want=new Set(vs);const bb
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(!T2[y*w+x]||A[y*w+x])continue;const j=(y0+y)*W+x0+x;if(reg[j]===0&&!out[j])reg[j]=v}}}
 
 
+// ---------- photos of a printed plan: find the sheet, straighten it, even out the light ----------
+function otsuT(hist,n){let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];let sB=0,wB=0,best=0,t=128;for(let i=0;i<256;i++){wB+=hist[i];if(!wB)continue;const wF=n-wB;if(!wF)break;sB+=i*hist[i];const mB=sB/wB,mF=(sum-sB)/wF;const v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;t=i}}return t}
+function hull2(pts){pts=pts.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);const lo=[],up=[];
+ for(const p of pts){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
+ for(let i=pts.length-1;i>=0;i--){const p=pts[i];while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
+ up.pop();lo.pop();return lo.concat(up)}
+const triA=(a,b,c)=>Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/2;
+// the four hull points that span the largest quadrilateral, in hull order
+function maxQuad(h){if(h.length<4)return null;if(h.length>64){const s=h.length/64;h=Array.from({length:64},(_,i)=>h[Math.floor(i*s)])}const n=h.length;let best=0,q=null;
+ for(let i=0;i<n;i++)for(let k=i+2;k<n;k++){let b1=0,j1=-1;for(let j=i+1;j<k;j++){const a=triA(h[i],h[j],h[k]);if(a>b1){b1=a;j1=j}}let b2=0,l1=-1;for(let l=k+1;l<n+i;l++){const a=triA(h[i],h[k],h[l%n]);if(a>b2){b2=a;l1=l%n}}
+  if(j1>=0&&l1>=0&&b1+b2>best){best=b1+b2;q=[h[i],h[j1],h[k],h[l1]]}}return q?{q,area:best}:null}
+// homography taking four points a to four points b
+function homog(a,b){const A=[],B=[];for(let i=0;i<4;i++){const[x,y]=a[i],[u,v]=b[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);B.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);B.push(v)}
+ for(let c=0;c<8;c++){let p=c;for(let r=c+1;r<8;r++)if(Math.abs(A[r][c])>Math.abs(A[p][c]))p=r;[A[c],A[p]]=[A[p],A[c]];[B[c],B[p]]=[B[p],B[c]];const d=A[c][c];if(Math.abs(d)<1e-12)return null;
+  for(let r=0;r<8;r++){if(r===c)continue;const f=A[r][c]/d;if(!f)continue;for(let k=c;k<8;k++)A[r][k]-=f*A[c][k];B[r]-=f*B[c]}}
+ const h=B.map((v,i)=>v/A[i][i]);return[h[0],h[1],h[2],h[3],h[4],h[5],h[6],h[7],1]}
+const hApply=(H,x,y)=>{const w=H[6]*x+H[7]*y+H[8];return[(H[0]*x+H[1]*y+H[2])/w,(H[3]*x+H[4]*y+H[5])/w]};
+// where the sheet of paper is in the photo: a bright, grey region with four corners; null when the sheet fills the frame
+function findSheet(src){const SW=src.width,SH=src.height;const ks=Math.min(1,480/Math.max(SW,SH));const w=Math.max(8,Math.round(SW*ks)),h=Math.max(8,Math.round(SH*ks));
+ const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.drawImage(src,0,0,w,h);const d=x.getImageData(0,0,w,h).data;c.width=c.height=1;
+ const N=w*h,sc=new Uint8Array(N),hist=new Float64Array(256);
+ for(let i=0;i<N;i++){const r=d[i*4],g=d[i*4+1],b=d[i*4+2];const l=.3*r+.59*g+.11*b,mx=Math.max(r,g,b),sat=mx?(mx-Math.min(r,g,b))/mx:0;const v=Math.max(0,Math.min(255,Math.round(255*Math.max(0,1-2.2*sat)*Math.sqrt(l/255))));sc[i]=v;hist[v]++}
+ const t=otsuT(hist,N);const on=new Uint8Array(N);for(let i=0;i<N;i++)on[i]=sc[i]>t?1:0;
+ // the sheet: the biggest bright region; holes in it (the drawing itself) are filled
+ const lab=new Int32Array(N);let best=0,bestN=0,id=0;const q=new Int32Array(N);
+ for(let s=0;s<N;s++){if(!on[s]||lab[s])continue;id++;let hd=0,tl=0;q[tl++]=s;lab[s]=id;let cnt=0;
+  while(hd<tl){const i=q[hd++];cnt++;const X=i%w;for(const j of[X>0?i-1:-1,X<w-1?i+1:-1,i-w,i+w])if(j>=0&&j<N&&on[j]&&!lab[j]){lab[j]=id;q[tl++]=j}}
+  if(cnt>bestN){bestN=cnt;best=id}}
+ if(bestN<N*.15)return null;
+ // outside = not the sheet, reached from the border
+ const out=new Uint8Array(N);let hd=0,tl=0;const push=i=>{if(!out[i]&&lab[i]!==best){out[i]=1;q[tl++]=i}};
+ for(let X=0;X<w;X++){push(X);push((h-1)*w+X)}for(let Y=0;Y<h;Y++){push(Y*w);push(Y*w+w-1)}
+ while(hd<tl){const i=q[hd++];const X=i%w;for(const j of[X>0?i-1:-1,X<w-1?i+1:-1,i-w,i+w])if(j>=0&&j<N)push(j)}
+ let area=0;const pts=[];let touch=[0,0,0,0];
+ for(let Y=0;Y<h;Y++)for(let X=0;X<w;X++){const i=Y*w+X;if(out[i])continue;area++;const e=(X>0&&out[i-1])||(X<w-1&&out[i+1])||(Y>0&&out[i-w])||(Y<h-1&&out[i+w])||X===0||Y===0||X===w-1||Y===h-1;if(e){pts.push([X,Y]);if(X<=1)touch[0]=1;if(Y<=1)touch[1]=1;if(X>=w-2)touch[2]=1;if(Y>=h-2)touch[3]=1}}
+ if(area>N*.93||touch.reduce((a,b)=>a+b)>=3)return null;
+ const hl=hull2(pts);const m=maxQuad(hl);if(!m)return null;const ha=polyArea(hl);
+ if(m.area<N*.2||m.area<ha*.9||area<m.area*.85)return null;
+ // corners in order: top-left first, clockwise
+ let qd=m.q.map(([a,b])=>[(a+.5)/ks,(b+.5)/ks]);const cx=qd.reduce((s,p)=>s+p[0],0)/4,cy=qd.reduce((s,p)=>s+p[1],0)/4;
+ qd.sort((a,b)=>Math.atan2(a[1]-cy,a[0]-cx)-Math.atan2(b[1]-cy,b[0]-cx));let k0=0;for(let i=1;i<4;i++)if(qd[i][0]+qd[i][1]<qd[k0][0]+qd[k0][1])k0=i;qd=[0,1,2,3].map(i=>qd[(k0+i)%4]);
+ // every corner near a right angle once the sheet is flat is not guaranteed in a photo: just refuse very odd shapes
+ for(let i=0;i<4;i++){const a=qd[(i+3)%4],b=qd[i],c2=qd[(i+1)%4];const u=[a[0]-b[0],a[1]-b[1]],v=[c2[0]-b[0],c2[1]-b[1]];const cs=(u[0]*v[0]+u[1]*v[1])/Math.hypot(...u)/Math.hypot(...v);if(Math.abs(cs)>.5)return null}
+ // pull the corners a little inwards, off the table
+ return qd.map(([a,b])=>[a+(cx-a)*.006,b+(cy-b)*.006])}
+// dominant direction of straight edges, in degrees, folded into -45..45
+function skewAngle(c){const ks=Math.min(1,900/Math.max(c.width,c.height));const w=Math.round(c.width*ks),h=Math.round(c.height*ks);const t=document.createElement("canvas");t.width=w;t.height=h;const x=t.getContext("2d");x.drawImage(c,0,0,w,h);const d=x.getImageData(0,0,w,h).data;t.width=t.height=1;
+ const g=new Float32Array(w*h);for(let i=0;i<w*h;i++)g[i]=.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2];
+ const B=360,hist=new Float64Array(B);for(let y=1;y<h-1;y++)for(let X=1;X<w-1;X++){const i=y*w+X;const gx=g[i+1-w]+2*g[i+1]+g[i+1+w]-g[i-1-w]-2*g[i-1]-g[i-1+w],gy=g[i+w-1]+2*g[i+w]+g[i+w+1]-g[i-w-1]-2*g[i-w]-g[i-w+1];const m=Math.hypot(gx,gy);if(m<120)continue;
+  let a=Math.atan2(gy,gx)*180/Math.PI;a=((a%90)+135)%90-45;hist[Math.min(B-1,Math.floor((a+45)/90*B))]+=m}
+ const sm=Array.from(hist,(_,i)=>hist[(i+B-1)%B]+2*hist[i]+hist[(i+1)%B]);let bi=0;for(let i=1;i<B;i++)if(sm[i]>sm[bi])bi=i;
+ const tot=sm.reduce((a,b)=>a+b,0);if(!tot||sm[bi]/tot<.02)return 0;return(bi+.5)/B*90-45}
+// even light: divide each colour by a smooth estimate of the paper under it
+function flatten(c){const w=c.width,h=c.height;const x=c.getContext("2d");const im=x.getImageData(0,0,w,h);const d=im.data;
+ const f=Math.max(2,Math.round(Math.max(w,h)/400));const sw=Math.ceil(w/f),sh=Math.ceil(h/f);const sm=[new Float32Array(sw*sh),new Float32Array(sw*sh),new Float32Array(sw*sh)];
+ // block brightness: the brightest of the block, so thin lines do not darken it
+ for(let Y=0;Y<sh;Y++)for(let X=0;X<sw;X++){let br=-1,bi=0;for(let yy=Y*f;yy<Math.min(h,Y*f+f);yy++)for(let xx=X*f;xx<Math.min(w,X*f+f);xx++){const i=(yy*w+xx)*4;const l=d[i]+d[i+1]+d[i+2];if(l>br){br=l;bi=i}}for(let k=0;k<3;k++)sm[k][Y*sw+X]=d[bi+k]}
+ const r=Math.max(3,Math.round(Math.max(sw,sh)/90));
+ const maxF=a=>{const t=new Float32Array(sw*sh),o=new Float32Array(sw*sh);for(let Y=0;Y<sh;Y++)for(let X=0;X<sw;X++){let m=0;for(let k=Math.max(0,X-r);k<=Math.min(sw-1,X+r);k++)m=Math.max(m,a[Y*sw+k]);t[Y*sw+X]=m}
+  for(let Y=0;Y<sh;Y++)for(let X=0;X<sw;X++){let m=0;for(let k=Math.max(0,Y-r);k<=Math.min(sh-1,Y+r);k++)m=Math.max(m,t[k*sw+X]);o[Y*sw+X]=m}return o};
+ const box=(a,rr)=>{const t=new Float32Array(sw*sh),o=new Float32Array(sw*sh);for(let Y=0;Y<sh;Y++){let s=0,n=0;for(let k=0;k<=Math.min(sw-1,rr);k++){s+=a[Y*sw+k];n++}for(let X=0;X<sw;X++){t[Y*sw+X]=s/n;const ad=X+rr+1,rm=X-rr;if(ad<sw){s+=a[Y*sw+ad];n++}if(rm>=0){s-=a[Y*sw+rm];n--}}}
+  for(let X=0;X<sw;X++){let s=0,n=0;for(let k=0;k<=Math.min(sh-1,rr);k++){s+=t[k*sw+X];n++}for(let Y=0;Y<sh;Y++){o[Y*sw+X]=s/n;const ad=Y+rr+1,rm=Y-rr;if(ad<sh){s+=t[ad*sw+X];n++}if(rm>=0){s-=t[rm*sw+X];n--}}}return o};
+ const bg=sm.map(a=>box(box(maxF(a),r),r));
+ // the paper level of the sheet as a whole: a dark patch far below it is a drawn area, not shade
+ const lv=bg.map(a=>{const s=Array.from(a).sort((p,q)=>p-q);return s[Math.floor(s.length*.9)]||255});
+ for(let k=0;k<3;k++){const a=bg[k],L=lv[k];for(let i=0;i<a.length;i++)if(a[i]<L*.25)a[i]=L}
+ for(let y=0;y<h;y++){const fy=Math.min(sh-1.001,Math.max(0,(y+.5)/f-.5));const y0=Math.floor(fy),ty=fy-y0;
+  for(let X=0;X<w;X++){const fx=Math.min(sw-1.001,Math.max(0,(X+.5)/f-.5));const x0=Math.floor(fx),tx=fx-x0;const j=y0*sw+x0;const i=(y*w+X)*4;
+   for(let k=0;k<3;k++){const a=bg[k];const b=(a[j]*(1-tx)+a[j+1]*tx)*(1-ty)+(a[j+sw]*(1-tx)+a[j+sw+1]*tx)*ty;d[i+k]=Math.min(255,d[i+k]*250/Math.max(20,b))}}}
+ x.putImageData(im,0,0);return c}
+function photoPrep(src){const SW=src.width,SH=src.height;let H=null,out=src,ow=SW,oh=SH;
+ const qd=findSheet(src);
+ if(qd){const L=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);let w=(L(qd[0],qd[1])+L(qd[3],qd[2]))/2,h=(L(qd[0],qd[3])+L(qd[1],qd[2]))/2;const k=Math.min(1,3000/Math.max(w,h),Math.sqrt(9e6/(w*h)));w=Math.round(w*k);h=Math.round(h*k);
+  const Hd=homog([[0,0],[w,0],[w,h],[0,h]],qd);if(Hd){H=Hd;ow=w;oh=h;
+   const sd=src.getContext("2d").getImageData(0,0,SW,SH).data;const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");const im=x.createImageData(w,h);const d=im.data;
+   for(let y=0;y<h;y++)for(let X=0;X<w;X++){const[u,v]=hApply(H,X+.5,y+.5);const fx=u-.5,fy=v-.5;const x0=Math.floor(fx),y0=Math.floor(fy);const o=(y*w+X)*4;
+    if(x0<0||y0<0||x0>=SW-1||y0>=SH-1){d[o]=d[o+1]=d[o+2]=255;d[o+3]=255;continue}const tx=fx-x0,ty=fy-y0;const i=(y0*SW+x0)*4;
+    for(let k=0;k<3;k++)d[o+k]=(sd[i+k]*(1-tx)+sd[i+4+k]*tx)*(1-ty)+(sd[i+SW*4+k]*(1-tx)+sd[i+SW*4+4+k]*tx)*ty;d[o+3]=255}
+   x.putImageData(im,0,0);out=c}}
+ if(!H){const k=Math.min(1,3000/Math.max(SW,SH),Math.sqrt(9e6/(SW*SH)));if(k<1){ow=Math.round(SW*k);oh=Math.round(SH*k);const c=document.createElement("canvas");c.width=ow;c.height=oh;const x=c.getContext("2d");x.drawImage(src,0,0,ow,oh);out=c}else{const c=document.createElement("canvas");c.width=SW;c.height=SH;c.getContext("2d").drawImage(src,0,0);out=c}}
+ const sx=H?1:SW/ow,sy=H?1:SH/oh;
+ // straighten: walls run along the sheet
+ const ang=skewAngle(out);let rot=0;
+ if(Math.abs(ang)>.3&&Math.abs(ang)<20){rot=ang*Math.PI/180;const c=document.createElement("canvas");c.width=ow;c.height=oh;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,ow,oh);x.translate(ow/2,oh/2);x.rotate(-rot);x.drawImage(out,-ow/2,-oh/2);if(out!==src)out.width=out.height=1;out=c}
+ flatten(out);
+ const cs=Math.cos(rot),sn=Math.sin(rot);
+ // a point of the result back in the photo, and the other way round
+ const toSrc=(a,b)=>{const u=a-ow/2,v=b-oh/2;const p=u*cs-v*sn+ow/2,q=u*sn+v*cs+oh/2;return H?hApply(H,p,q):[p*sx,q*sy]};
+ let Hi=null;if(H)Hi=homog([[0,0],[ow,0],[ow,oh],[0,oh]].map(([a,b])=>hApply(H,a,b)),[[0,0],[ow,0],[ow,oh],[0,oh]]);
+ const fromSrc=(a,b)=>{const[p,q]=H?hApply(Hi,a,b):[a/sx,b/sy];const u=p-ow/2,v=q-oh/2;return[u*cs+v*sn+ow/2,-u*sn+v*cs+oh/2]};
+ return{canvas:out,toSrc,fromSrc,sheet:!!H,angle:rot*180/Math.PI}}
+// walls in a straightened, evenly lit photo. Walls are the thick strokes: thin lines (furniture, door swings, text, dimensions) go.
+// A plan drawn in thin lines only (walls as two parallel lines) has its walls filled in first.
+function inkRuns(m,W,H,maxL){const ink=new Float64Array(maxL+1),gap=new Float64Array(maxL+1);
+ const run=(get,n,lines)=>{for(let L=0;L<lines;L++){let s=-1,v=-1,prevInk=false;for(let k=0;k<=n;k++){const c=k<n?get(L,k):-1;if(c!==v){if(v===1){const l=k-s;if(l<=maxL)ink[l]++}else if(v===0&&prevInk&&c===1){const l=k-s;if(l<=maxL)gap[l]++}prevInk=v===1;v=c;s=k}}}};
+ run((y,x)=>m[y*W+x],W,H);run((x,y)=>m[y*W+x],H,W);return{ink,gap}}
+const modeIn=(h,a,b)=>{let bi=a,bv=-1;for(let i=a;i<=b;i++){const v=h[i-1]+2*h[i]+(h[i+1]||0);if(v>bv){bv=v;bi=i}}return bv>0?bi:0};
+// specks: letters, numbers and bits of hatching stand alone and are small
+function dropSpecks(m,W,H,lim){const N=W*H;const lab=new Int32Array(N);const q=new Int32Array(N);let id=0;
+ for(let s=0;s<N;s++){if(!m[s]||lab[s])continue;id++;let hd=0,tl=0;q[tl++]=s;lab[s]=id;let x0=1e9,y0=1e9,x1=-1,y1=-1;
+  while(hd<tl){const i=q[hd++];const X=i%W,Y=(i-X)/W;if(X<x0)x0=X;if(X>x1)x1=X;if(Y<y0)y0=Y;if(Y>y1)y1=Y;for(const j of[i-1,i+1,i-W,i+W,i-W-1,i-W+1,i+W-1,i+W+1])if(m[j]&&!lab[j]){lab[j]=id;q[tl++]=j}}
+  if(Math.max(x1-x0,y1-y0)<lim)for(let t=0;t<tl;t++)m[q[t]]=0}}
+// a tap that lands on a line (a name, a piece of furniture): the nearest free spot inside the room
+function freeNear(g,x,y,r){const{m,W,H,out}=g;const X=Math.round(x),Y=Math.round(y);const ok=(a,b)=>a>=0&&b>=0&&a<W&&b<H&&!m[b*W+a]&&!(out&&out[b*W+a]);if(ok(X,Y))return[X,Y];
+ for(let d=1;d<=r;d++){let best=null,bd=1e9;const tryP=(a,b)=>{if(ok(a,b)){const e=(a-X)**2+(b-Y)**2;if(e<bd){bd=e;best=[a,b]}}};for(let k=-d;k<=d;k++){tryP(X+k,Y-d);tryP(X+k,Y+d);tryP(X-d,Y+k);tryP(X+d,Y+k)}if(best)return best}return[X,Y]}
+function photoMask(img,iw,ih){const k=Math.min(1,1800/Math.max(iw,ih));const w=Math.round(iw*k),h=Math.round(ih*k);const RB=150,P=RB+4;const W=w+2*P,H=h+2*P;
+ const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,W,H);x.drawImage(img,P,P,w,h);
+ const d=x.getImageData(0,0,W,H).data;c.width=c.height=1;const N=W*H;let m=new Uint8Array(N);
+ for(let i=0;i<N;i++){const r=d[i*4],g=d[i*4+1],b=d[i*4+2];const l=r*.3+g*.59+b*.11;m[i]=l<165&&Math.max(r,g,b)-Math.min(r,g,b)<Math.max(45,l*.45)?1:0}
+ const lim=Math.max(6,Math.round(Math.max(w,h)*.011));const specks=a=>dropSpecks(a,W,H,lim);specks(m);
+ const not=a=>{const o=new Uint8Array(N);for(let i=0;i<N;i++)o[i]=a[i]?0:1;return o};
+ // half the thickness of every stroke, read along its middle line
+ const widths=()=>{const Din=distMap(not(m),W,H);const hist=new Float64Array(42);for(let y=1;y<H-1;y++)for(let X=1;X<W-1;X++){const i=y*W+X;const v=Din[i];if(!m[i]||v<1)continue;if(v>=Din[i-1]&&v>=Din[i+1]&&v>=Din[i-W]&&v>=Din[i+W])hist[Math.min(41,Math.round(v))]++}return{Din,hist}};
+ // the plain reading, kept as a fallback: every dark stroke at least two pixels thick
+ const raw=new Uint8Array(N);for(let y=1;y<H-1;y++)for(let X=1;X<W-1;X++){const i=y*W+X;if(m[i]&&(m[i-1]&&m[i+1]||m[i-W]&&m[i+W])&&(m[i-1]+m[i+1]+m[i-W]+m[i+W]>=3))raw[i]=1}
+ let{Din,hist}=widths();
+ // two kinds of strokes: hairlines (furniture, text, door swings) and walls, clearly thicker, with a gap between the two in the widths
+ const wallPeak=()=>{let p1=1;for(let b=2;b<=3;b++)if(hist[b]>hist[p1])p1=b;let top=0;for(let b=p1+1;b<=40;b++)top=Math.max(top,hist[b]);
+  for(let b=p1+2;b<=40;b++){if(hist[b]<top*.25||hist[b]<hist[b-1]||hist[b]<hist[b+1])continue;let lo=1e18;for(let k=p1+1;k<b;k++)lo=Math.min(lo,hist[k]);if(lo<=hist[b]*.35)return b}return 0};
+ let style="walls",bw=wallPeak();
+ if(!bw){
+  // all strokes alike: a line drawing with each wall drawn as two lines. Close the gap between them
+  style="lines";const st=inkRuns(m,W,H,40);const g=modeIn(st.gap,3,30);
+  // outer walls are often thicker: the widest common gap up to three times the usual one
+  let g2=g;if(g){const top=st.gap[g];for(let l=g+1;l<=Math.min(36,3*g);l++)if(st.gap[l]>=top*.06&&st.gap[l]>=st.gap[l-1]&&st.gap[l]>=(st.gap[l+1]||0))g2=l}
+  if(g){const rc=Math.ceil(g2/2)+1;const D1=distMap(m,W,H);const dil=new Uint8Array(N);for(let i=0;i<N;i++)dil[i]=D1[i]<=rc?1:0;const D2=distMap(not(dil),W,H);for(let i=0;i<N;i++)m[i]=D2[i]>rc?1:0;({Din,hist}=widths());bw=wallPeak()}}
+ const T=bw?2*bw:0;
+ if(bw){const r=style==="lines"?Math.min(2,bw-1):Math.max(1,Math.min(bw-2,Math.round(bw*.5)));const core=new Uint8Array(N);for(let i=0;i<N;i++)core[i]=Din[i]>r?1:0;const Do=distMap(core,W,H);for(let i=0;i<N;i++)m[i]=m[i]&&Do[i]<=r+.5?1:0}
+ else{const a=m;m=new Uint8Array(N);for(let y=1;y<H-1;y++)for(let X=1;X<W-1;X++){const i=y*W+X;if(a[i]&&(a[i-1]&&a[i+1]||a[i-W]&&a[i+W])&&(a[i-1]+a[i+1]+a[i-W]+a[i+W]>=3))m[i]=1}}
+ specks(m);
+ let mmPx=T?Math.max(3,Math.min(80,150/T)):guessMmPx(m,W,H);
+ // cleaning must not open up the building: if much less floor stays inside the outer walls than in the plain reading, use the plain one
+ const floor=(a,mm)=>{const D=distMap(a,W,H);const o=envelope(a,W,H,mm,D,P);let n=0;for(let i=0;i<N;i++)if(!a[i]&&!o[i])n++;return n};
+ const fc=floor(m,mmPx),fr=floor(raw,guessMmPx(raw,W,H)||mmPx);
+ if(fc<fr*.6){m=raw;mmPx=guessMmPx(raw,W,H)||mmPx;style+="-raw"}
+ window.__pm={style,T,mmPx,fc,fr};
+ return{m,W,H,P,mmPx}}
+
+// ---------- working together: one project shared through Claude ----------
+// The project lives on each device as before. When the owner turns sharing on, it is copied to the artifact's storage in Claude:
+// the project, each level, room and defect is one document, photos and plans are uploaded files ("a:" ids).
+// Everyone invited opens the same artifact and sees the same project. What each person may change is set by the role
+// the owner gives them: site supervision, a contractor (only its own defects) or an observer.
+const APPV="v8.0";
+const SH={avail:false,on:false,ready:false,cdb:null,user:null,assets:null,me:null,owner:false,role:"owner",who:null,acl:{members:{}},
+ base:new Map(),hidden:new Set(),unsub:[],renamed:new Map(),busy:false,again:false,warned:0,writeOk:true,sid:null,people:[],names:{},err:null,ord:{}};
+const PKEYS=["name","target","by","who","rlang","dlpMonths","handed","tradeWho"];
+const SHROLES=()=>({super:T("Site supervision","Технадзор"),contractor:T("Contractor","Подрядчик"),observer:T("Observer","Наблюдатель")});
+// a stable text of a value: keys sorted, so the same data always reads the same
+function canon(v){if(v===null||typeof v!=="object")return JSON.stringify(v===undefined?null:v);if(Array.isArray(v))return"["+v.map(canon).join(",")+"]";
+ return"{"+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+":"+canon(v[k])).join(",")+"}"}
+const clone=o=>o==null?o:JSON.parse(JSON.stringify(o));
+async function capUse(n){try{return window.claude&&typeof window.claude.use==="function"?await window.claude.use(n):null}catch(e){return null}}
+const shPath=k=>{const[t,id]=k.split(":");return{p:"hp/main",acl:"hacl/main",lv:"hl/"+id,rm:"hr/"+id,df:"hd/"+id}[t]};
+function role(){return SH.on?SH.role:"owner"}
+// edit: plans, rooms, companies, project settings. add: new defects, inspections, acts. fix: mark own defects fixed
+function can(a){const r=role();if(r==="owner")return true;if(r==="super")return a!=="edit";if(r==="contractor")return a==="fix"||a==="view";return a==="view"}
+function projOf(){const o={};for(const k of PKEYS)o[k]=S[k]===undefined?null:S[k];o.sid=S.shareId||null;return o}
+function levelOf(L){const o={...L};delete o.src;o.ord=S.levels.indexOf(L);return o}
+function localOf(k){const[t,id]=k.split(":");if(t==="p")return projOf();if(t==="acl")return SH.acl;
+ if(t==="lv"){const L=S.levels.find(x=>x.id===id);return L?levelOf(L):undefined}if(t==="rm")return S.rooms.find(x=>x.id===id);if(t==="df")return S.defects.find(x=>x.id===id)}
+function entities(){const m=new Map();m.set("p",projOf());if(role()==="owner")m.set("acl",SH.acl);
+ S.levels.forEach(L=>m.set("lv:"+L.id,levelOf(L)));S.rooms.forEach(r=>m.set("rm:"+r.id,r));S.defects.forEach(d=>m.set("df:"+d.id,d));return m}
+const visibleD=d=>role()!=="contractor"||d.who===SH.who;
+// put a document's data into the local project (null removes it). Objects keep their identity, so an open sheet keeps working
+function applyLocal(k,o){const[t,id]=k.split(":");
+ if(t==="p"){if(o){for(const x of PKEYS)if(o[x]!==undefined&&o[x]!==null)S[x]=clone(o[x]);else if(x==="handed")S.handed=null}return}
+ if(t==="acl"){SH.acl=o?clone(o):{members:{}};if(!SH.acl.members)SH.acl.members={};return}
+ const arr=t==="lv"?S.levels:t==="rm"?S.rooms:S.defects;const i=arr.findIndex(x=>x.id===id);
+ if(t==="df"){if(o&&!visibleD(o)){SH.hidden.add(k);if(i>=0)arr.splice(i,1);return}SH.hidden.delete(k)}
+ if(!o){if(i>=0){arr.splice(i,1);if(t==="lv"){gridCache.delete(id);if(cur.level===id)cur.level=null}}return}
+ const n=clone(o);if(t==="lv"){if(n.ord!=null)SH.ord[id]=n.ord;delete n.ord;if(i>=0&&arr[i].src)n.src=arr[i].src;
+  if(i>=0){const was=arr[i];const mk=was.mask&&was.mask.id;for(const x of Object.keys(was))delete was[x];Object.assign(was,n);if(!n.mask||n.mask.id!==mk)gridCache.delete(id)}else arr.push(n);
+  const pos=new Map(arr.map((L,j)=>[L.id,SH.ord[L.id]??1000+j]));arr.sort((a,b)=>pos.get(a.id)-pos.get(b.id));return}
+ if(i>=0){const was=arr[i];for(const x of Object.keys(was))delete was[x];Object.assign(was,n)}else arr.push(n)}
+// who may change what, checked against the last shared state of each document
+function onlyFields(a,b,ok){const ks=new Set([...Object.keys(a||{}),...Object.keys(b||{})]);for(const x of ks)if(!ok.includes(x)&&canon(a[x])!==canon(b[x]))return false;return true}
+function allowed(k,a,b){const r=role();if(r==="owner")return true;const t=k.split(":")[0];
+ if(r==="super"){if(t==="df")return true;if(t==="rm")return!!(a&&b)&&onlyFields(a,b,["checked","accepted","checks","handover"]);return false}
+ if(r==="contractor"&&t==="df"&&a&&b&&a.who===SH.who&&b.who===SH.who&&onlyFields(a,b,["status","after","log","closed"])&&(b.status===a.status||a.status===0&&b.status===1))return true;
+ return false}
+// ---------- files: photos, plans and signatures go up once and are then known by their "a:" id ----------
+function refList(k,o){const t=k.split(":")[0];const out=[];const add=x=>{if(x&&typeof x==="string")out.push(x)};
+ if(t==="lv"){add(o.plan&&o.plan.img);add(o.mask&&o.mask.id)}
+ if(t==="rm"&&o.handover){add(o.handover.sigA);add(o.handover.sigB)}
+ if(t==="df"){(o.photos||[]).forEach(add);(o.after||[]).forEach(add);for(const[id,m]of Object.entries(o.marks||{})){add(id);add(m&&m.orig)}}return out}
+function renameRefs(k,o,map){const t=k.split(":")[0];const f=x=>map.get(x)||x;
+ if(t==="lv"){if(o.plan)o.plan.img=f(o.plan.img);if(o.mask)o.mask.id=f(o.mask.id)}
+ if(t==="rm"&&o.handover){o.handover.sigA=f(o.handover.sigA);o.handover.sigB=f(o.handover.sigB)}
+ if(t==="df"){o.photos=(o.photos||[]).map(f);o.after=(o.after||[]).map(f);if(o.marks){const m={};for(const[id,v]of Object.entries(o.marks))m[f(id)]=v&&v.orig?{...v,orig:f(v.orig)}:v;o.marks=m}}}
+const OKTYPE=["image/png","image/jpeg","image/webp","image/gif"];
+async function upBlob(id){if(id.startsWith("a:"))return id;if(SH.renamed.has(id))return SH.renamed.get(id);if(!SH.assets)return null;let b=await getBlob(id);if(!b)return null;
+ if(!OKTYPE.includes(b.type)||b.size>18e6){try{b=await shrink(new File([b],"x",{type:b.type||"image/jpeg"}),b.size>18e6?8192:2400,.88)}catch(e){return null}if(!OKTYPE.includes(b.type)||b.size>20e6)return null}
+ for(let k=0;k<2;k++){try{const r=await SH.assets.upload(b,{type:b.type});const nid="a:"+r.id;await putBlob(nid,b);SH.renamed.set(id,nid);return nid}
+  catch(e){const c=e&&e.code;if(c==="store_unavailable"&&!k){await new Promise(r=>setTimeout(r,1500));continue}if(c==="quota_or_state"){SH.err="quota"}return null}}return null}
+async function upRefs(k){const o=localOf(k);if(!o)return;const ids=refList(k,o).filter(x=>!x.startsWith("a:"));if(!ids.length)return;const map=new Map();
+ for(const id of ids){const n=await upBlob(id);if(n)map.set(id,n)}if(!map.size)return;
+ const[t,eid]=k.split(":");const real=t==="lv"?S.levels.find(x=>x.id===eid):o;renameRefs(k,real,map);
+ // an open defect sheet keeps its own lists of photos
+ if(cur.edit&&t==="df"&&cur.edit.id===eid){cur.photos=(cur.photos||[]).map(x=>map.get(x)||x);cur.after=(cur.after||[]).map(x=>map.get(x)||x);if(cur.marks){const m={};for(const[id,v]of Object.entries(cur.marks))m[map.get(id)||id]=v&&v.orig?{...v,orig:map.get(v.orig)||v.orig}:v;cur.marks=m}}}
+// ---------- sending changes ----------
+// a busy or briefly unreachable store gets a few more tries, a refusal does not
+async function shWrite(path,data){for(let k=0;;k++){try{return data===null?await SH.cdb.doc(path).delete():await SH.cdb.doc(path).set(data)}catch(e){const c=e&&e.code;if(k<4&&(c==="resource_exhausted"||c==="unavailable")){await new Promise(r=>setTimeout(r,1200*(k+1)));continue}throw e}}}
+let shFlushT=null,shBaseT=null,shRenderT=null;
+function shareDirty(){if(!SH.on||!SH.ready)return;clearTimeout(shFlushT);shFlushT=setTimeout(shFlush,700)}
+function shKeepBase(){clearTimeout(shBaseT);shBaseT=setTimeout(()=>{if(!SH.on)return;const v={sid:SH.sid,base:[...SH.base.entries()]};idb("kv","readwrite",s=>s.put(v,"sync")).catch(()=>{})},600)}
+async function shFlush(){if(!SH.on||!SH.ready)return;if(SH.busy){SH.again=true;return}SH.busy=true;let n=0;try{do{SH.again=false;n+=await shFlushOnce()}while(SH.again)}finally{SH.busy=false}
+ if(n){saveLocal();shRender()}}
+async function shFlushOnce(){const ents=entities();let denied=0,changed=0,failed=false;
+ for(const[k,o0]of ents){const b=SH.base.get(k);if(canon(o0)===b)continue;
+  const prev=b?JSON.parse(b):null;if(!allowed(k,prev,o0)){applyLocal(k,prev);changed++;if(k!=="p")denied++;continue}
+  if(!SH.writeOk){applyLocal(k,prev);changed++;denied++;continue}
+  if(k!=="p"&&k!=="acl")await upRefs(k);const o=localOf(k);if(!o)continue;const c=canon(o);if(c===b)continue;
+  if(c.length>250000){SH.err="size";continue}
+  try{await shWrite(shPath(k),JSON.parse(c));SH.base.set(k,c);shKeepBase()}catch(e){failed=true;if(e&&e.code==="invalid_argument"){SH.writeOk=false;shNoWrite();applyLocal(k,prev);changed++}else if(e&&e.code==="quota_exceeded")SH.err="quota"}}
+ for(const k of[...SH.base.keys()]){if(ents.has(k)||SH.hidden.has(k)||k==="acl"&&role()!=="owner")continue;
+  const prev=JSON.parse(SH.base.get(k));if(!allowed(k,prev,null)){applyLocal(k,prev);changed++;denied++;continue}
+  if(!SH.writeOk){applyLocal(k,prev);changed++;denied++;continue}
+  try{await shWrite(shPath(k),null);SH.base.delete(k);shKeepBase()}catch(e){failed=true;if(e&&e.code==="invalid_argument"){SH.writeOk=false;shNoWrite();applyLocal(k,prev);changed++}}}
+ if(denied&&Date.now()-SH.warned>4000){SH.warned=Date.now();toast(T("Your role does not allow this change","Ваша роль не позволяет это изменение"),3000)}
+ if(failed&&SH.writeOk){clearTimeout(shFlushT);shFlushT=setTimeout(shFlush,15000)}
+ return changed}
+function shNoWrite(){toast(T("You can only view this project. Ask the owner to invite you with editing rights.","Вы можете только смотреть проект. Попросите владельца пригласить вас с правом редактирования."),6000)}
+// the local copy is kept on the device too, without sending anything again
+function saveLocal(){const copy=JSON.parse(JSON.stringify(S));if(db)idb("kv","readwrite",s=>s.put(copy,"state")).catch(()=>{});else mem.state=copy}
+function shRender(){clearTimeout(shRenderT);shRenderT=setTimeout(()=>{S.seq=Math.max(S.seq||0,...S.defects.map(d=>d.n||0));if(!lvl(cur.level))cur.level=S.levels[0]?.id||null;
+ if(cur.room&&!room(cur.room))cur.room=null;const first=!S.levels.length&&!S.defects.length;if(first||$("welcome").classList.contains("on"))route();else refresh()},250)}
+// ---------- receiving changes ----------
+function onRemote(k,data){const c=data?canon(data):undefined;const b=SH.base.get(k);if(c===b)return false;
+ if(c===undefined)SH.base.delete(k);else SH.base.set(k,c);shKeepBase();applyLocal(k,data||null);if(k==="acl")shSetRole();return true}
+function shSetRole(){let r="pending",w=null;if(SH.owner)r="owner";else{const m=SH.acl.members&&SH.me?SH.acl.members[SH.me]:null;if(m&&SHROLES()[m.role]){r=m.role;w=m.who||null}}
+ const ch=r!==SH.role||w!==SH.who;SH.role=r;SH.who=w;shRoleCss();
+ // a contractor sees only its own defects: rebuild the list from the shared state
+ if(ch){for(const k of SH.base.keys())if(k.startsWith("df:"))applyLocal(k,JSON.parse(SH.base.get(k)));if(SH.ready)shRender()}}
+function shRoleCss(){let st=$("roleCss");if(!st){st=document.createElement("style");st.id="roleCss";document.head.appendChild(st)}const r=role();let css="";
+ const hide=s=>css+=s.join(",")+"{display:none!important}";
+ if(SH.on)hide(["#bClear","#bDemo","#bFile","#wDemo","#wRest","label.upl:has(#bFile)",".banner:has(#bkNow)"]);
+ if(!can("edit"))hide(['[data-c="addcand"]','[data-c="refind"]','#card .warnbox .mini','#fWho .more','#whoAdd','#replyIn','label:has(#replyIn)','[data-import]','label.upl:has([data-import])','.infobox:has([data-c="refind"])']);
+ if(!can("add"))hide(['[data-c="add"]','[data-c="new"]','[data-c="canddef"]','[data-c="noloc"]','[data-c="insp"]','[data-c="hand"]','[data-c="recheck"]','[data-c="more"]','#dAdd','#fab','.fab']);
+ if(!can("fix"))hide(['.drow .circ input[data-s]']);
+ st.textContent=css;document.body.dataset.role=r}
+// actions a role may not take never start, whatever button leads to them
+document.addEventListener("click",e=>{if(!SH.on)return;const b=e.target.closest("[data-c],#dAdd,#whoAdd,[data-who],[data-lv]");if(!b)return;const k=b.dataset.c||b.id||(b.dataset.who!=null?"who":"lv");
+ const edit=["addcand","refind","rok","rmerge","rsplit","rnot","whoAdd","who","lv"],add=["add","new","canddef","noloc","insp","hand","recheck","rcok","rcno","more","dAdd"];
+ if(edit.includes(k)&&!can("edit")||add.includes(k)&&!can("add")){e.preventDefault();e.stopImmediatePropagation();toast(T("Your role does not allow this","Ваша роль этого не позволяет"),2200)}},true);
+document.addEventListener("change",e=>{if(!SH.on)return;const t=e.target;if(t.matches&&t.matches(".drow .circ input[data-s]")&&!can("fix")){e.preventDefault();e.stopImmediatePropagation();t.checked=!t.checked}},true);
+// ---------- start: is there a shared project in this artifact? ----------
+async function shareStart(){const cdb=await capUse("db");if(!cdb)return;SH.cdb=cdb;SH.user=await capUse("user");SH.assets=await capUse("assets");
+ try{SH.me=SH.user?await SH.user.id():null}catch(e){}try{SH.owner=SH.user?!!(await SH.user.isOwner()):false}catch(e){}
+ let p=null;try{const s=await cdb.doc("hp/main").get();p=s.exists?s.data():null}catch(e){return}
+ SH.avail=true;if(!p){if(S.shareId){S.shareId=null;save()}if(cur.view==="project")renderProject();return}
+ await shJoin(p)}
+async function shJoin(p){SH.on=true;SH.sid=p.sid;SH.role=SH.owner?"owner":"pending";shRoleCss();
+ if(S.shareId!==p.sid){
+  // this device holds another project: it is kept aside, not mixed in
+  if(S.levels.length||S.defects.length){try{await idb("kv","readwrite",s=>s.put(JSON.parse(JSON.stringify(S)),"stash"))}catch(e){}}
+  const keep={sun:S.sun,autoCam:S.autoCam,tint:S.tint,lang:S.lang};S=Object.assign(blank(p.name),keep,{who:[],shareId:p.sid});SH.base=new Map();cur.level=null;cur.room=null}
+ else{try{const v=await idb("kv","readonly",s=>s.get("sync"));if(v&&v.sid===p.sid)SH.base=new Map(v.base)}catch(e){}}
+ // the roles known from the last visit, until the fresh ones arrive
+ if(SH.base.has("acl"))applyLocal("acl",JSON.parse(SH.base.get("acl")));
+ const empty=!S.levels.length&&!S.defects.length;if(empty)busy(true,T("Opening the shared project","Открываю общий проект"),"",.2);
+ const seen={};const need=["p","acl","lv","rm","df"];let doneT=null;
+ const done=()=>{if(SH.ready)return;clearTimeout(doneT);SH.ready=true;shSetRole();busy(false);saveLocal();shRender();shFlush();if(cur.view==="project")renderProject()};
+ const got=t=>{seen[t]=1;if(need.every(x=>seen[x]))done()};doneT=setTimeout(done,12000);
+ const docSub=(path,k)=>SH.unsub.push(SH.cdb.doc(path).onSnapshot(s=>{const ch=onRemote(k,s.exists?s.data():null);if(!s.metadata.fromCache)got(k);if(ch&&SH.ready)shRender()},e=>{got(k)}));
+ const colSub=(col,t)=>SH.unsub.push(SH.cdb.collection(col).onSnapshot(snap=>{let ch=false;
+  for(const c of snap.docChanges()){const k=t+":"+c.doc.id;ch=onRemote(k,c.type==="removed"?null:c.doc.data())||ch}
+  if(!snap.metadata.fromCache&&!seen[t]){const ids=new Set(snap.docs.map(d=>d.id));for(const k of[...SH.base.keys()])if(k.startsWith(t+":")&&!ids.has(k.slice(t.length+1)))ch=onRemote(k,null)||ch;got(t)}
+  if(ch&&SH.ready)shRender()},e=>{got(t)}));
+ docSub("hp/main","p");docSub("hacl/main","acl");colSub("hl","lv");colSub("hr","rm");colSub("hd","df")}
+// ---------- the owner turns sharing on and off ----------
+async function shareOn(){if(!SH.avail||SH.on||!SH.owner)return;
+ const ok=await ask(T("Share this project?","Сделать проект общим?"),T("Share","Сделать общим"),T("Cancel","Отмена"),T("Plans, photos and defects are copied to this app's storage in Claude. Everyone you share the app with can open them. Check your NDA first.","Планы, фото и замечания будут скопированы в хранилище этого приложения в Claude. Их смогут открыть все, с кем вы поделитесь приложением. Сначала проверьте условия NDA."));if(!ok)return;
+ if(!SH.assets){await ask(T("Files cannot be uploaded here","Файлы здесь не загружаются"),T("OK","Понятно"),false,T("Open the app in Claude as its owner and try again.","Откройте приложение в Claude как его владелец и попробуйте снова."));return}
+ S.shareId=uid("sh");SH.sid=S.shareId;SH.on=true;SH.role="owner";SH.acl={members:{}};SH.base=new Map();SH.writeOk=true;SH.err=null;shRoleCss();
+ const ents=[...entities().keys()].filter(k=>k!=="p");const all=ents.length+1;let i=0;busy(true,T("Sharing the project","Делаю проект общим"),T("Uploading plans and photos","Загружаю планы и фото"),0);
+ try{for(const k of ents){await upRefs(k);const o=localOf(k);const c=canon(o);await shWrite(shPath(k),JSON.parse(c));SH.base.set(k,c);busy(true,null,`${++i} / ${all}`,i/all)}
+  const c=canon(projOf());await shWrite("hp/main",JSON.parse(c));SH.base.set("p",c)}
+ catch(e){busy(false);await ask(T("Could not share the project","Не удалось сделать проект общим"),T("OK","Понятно"),false,SH.err==="quota"?T("The storage of this app is full.","Хранилище приложения заполнено."):String(e&&(e.code||e.message)||""));SH.on=false;S.shareId=null;shRoleCss();save();renderProject();return}
+ busy(false);try{await idb("kv","readwrite",s=>s.put({sid:SH.sid,base:[...SH.base.entries()]},"sync"))}catch(e){}saveLocal();await shJoin({sid:S.shareId,name:S.name});renderProject();toast(T("The project is shared. Now invite people and give them roles.","Проект общий. Теперь пригласите людей и назначьте им роли."),5000)}
+async function shareOff(){if(!SH.on||role()!=="owner")return;
+ const ok=await ask(T("Stop sharing and delete the shared copy?","Отключить общий доступ и удалить общую копию?"),T("Delete","Удалить"),null,T("Plans, photos and defects stay on this device. Nobody else can open the project any more.","Планы, фото и замечания останутся на этом устройстве. Больше никто не сможет открыть проект."));if(!ok)return;
+ busy(true,T("Downloading all photos","Скачиваю все фото"),"",0);
+ // every file is kept on this device before the shared copy goes
+ const ids=allBlobIds().filter(x=>x.startsWith("a:"));let i=0;for(const id of ids){await getBlob(id);busy(true,null,`${++i} / ${ids.length}`,i/ids.length*.6)}
+ SH.unsub.forEach(u=>{try{u()}catch(e){}});SH.unsub=[];const keys=[...SH.base.keys()];i=0;
+ for(const k of keys){try{await SH.cdb.doc(shPath(k)).delete()}catch(e){}busy(true,T("Deleting the shared copy","Удаляю общую копию"),"",.6+.3*(++i/keys.length))}
+ try{const l=await SH.assets.list();for(const a of l.assets)try{await SH.assets.delete(a.id)}catch(e){}}catch(e){}
+ SH.on=false;SH.ready=false;SH.base=new Map();SH.hidden=new Set();SH.role="owner";S.shareId=null;try{await idb("kv","readwrite",s=>s.delete("sync"))}catch(e){}shRoleCss();busy(false);save();refresh();toast(T("Sharing is off. The project is only on this device.","Общий доступ отключён. Проект только на этом устройстве."),4000)}
+// ---------- people and roles ----------
+async function shPeople(){if(!SH.user)return[];let ids=[];try{const r=await SH.user.search("");ids=(r||[]).map(x=>x.id||x).filter(Boolean)}catch(e){}
+ for(const id of Object.keys(SH.acl.members||{}))if(!ids.includes(id))ids.push(id);ids=ids.filter(x=>x!==SH.me);
+ try{const ps=await SH.user.profiles(ids);for(const id of ids)SH.names[id]=(ps&&ps[id]&&ps[id].name)||""}catch(e){}return ids}
+async function setMember(id,v){const m={...(SH.acl.members||{})};if(!v)delete m[id];else{const[r,...w]=v.split(":");m[id]=r==="contractor"?{role:r,who:w.join(":")}:{role:r}}SH.acl={...SH.acl,members:m};save();shareDirty();renderProject()}
+function roleLabel(m){if(!m)return T("No role yet","Роль не назначена");return SHROLES()[m.role]+(m.role==="contractor"&&m.who?" · "+m.who:"")}
+// the block on the project page
+async function shareBlock(){if(!SH.avail&&!SH.on)return"";const r=role();
+ if(!SH.on){if(!SH.owner)return"";return`<div class="ghead">${T("Working together","Совместная работа")}</div><div class="group"><button class="cell act" id="shOn"><span class="grow">${T("Share the project","Сделать проект общим")}</span></button></div>
+  <p class="gfoot">${T("Invite site supervision, contractors and observers. Each sees and changes only what the role allows. Plans and photos are then kept in Claude, not only on this phone.","Пригласите технадзор, подрядчиков и наблюдателей. Каждый видит и меняет только то, что разрешает его роль. Планы и фото тогда хранятся в Claude, а не только на этом телефоне.")}</p>`}
+ if(r!=="owner"){const m=SH.acl.members&&SH.acl.members[SH.me];
+  return`<div class="ghead">${T("Working together","Совместная работа")}</div><div class="group"><div class="cell"><span class="grow"><span class="t">${esc(roleLabel(m))}</span></span></div></div><p class="gfoot">${r==="pending"?T("The owner has not given you a role yet. Until then you can only look.","Владелец ещё не назначил вам роль. Пока вы можете только смотреть."):r==="contractor"?T("You see your company's defects. Mark them fixed with a photo.","Вы видите замечания своей компании. Отмечайте исправленные, с фото."):r==="super"?T("You add defects, check fixes and sign room acts.","Вы добавляете замечания, проверяете исправления и подписываете акты."):T("You can look at the plans, defects and reports.","Вы можете смотреть планы, замечания и отчёты.")}</p>
+  ${SH.writeOk?"":`<p class="gfoot">${T("Your changes cannot be saved: ask the owner to share the app with you with editing rights.","Ваши изменения не сохраняются: попросите владельца поделиться приложением с правом редактирования.")}</p>`}`}
+ const ids=await shPeople();const opts=m=>{const v=m?(m.role==="contractor"?"contractor:"+(m.who||""):m.role):"";const o=[["",T("No role","Без роли")],["super",SHROLES().super],...S.who.map(w=>["contractor:"+w,SHROLES().contractor+" · "+w]),["observer",SHROLES().observer]];
+  return o.map(([k,l])=>`<option value="${esc(k)}"${k===v?" selected":""}>${esc(l)}</option>`).join("")};
+ return`<div class="ghead">${T("Working together","Совместная работа")}</div>
+ <div class="group">${ids.length?ids.map(id=>{const m=SH.acl.members[id];return`<label class="cell"><span class="grow"><span class="t">${esc(SH.names[id]||T("Someone","Участник"))}</span>${m?"":`<span class="s">${T("No role yet","Роль не назначена")}</span>`}</span><select data-mem="${esc(id)}" aria-label="${T("Role","Роль")}" style="max-width:58%">${opts(m)}</select></label>`}).join(""):`<div class="cell"><span class="grow"><span class="s">${T("Nobody yet. Share the app in Claude, then people appear here.","Пока никого. Поделитесь приложением в Claude, и люди появятся здесь.")}</span></span></div>`}
+ <button class="cell danger" id="shOff"><span class="grow">${T("Stop sharing","Отключить общий доступ")}</span></button></div>
+ <p class="gfoot">${T("Invite people with Share in Claude: supervision and contractors with editing rights, observers with view only. Then pick a role here. A contractor sees only its own company's defects in the app. Everyone invited can technically read the whole project, so invite only people covered by your NDA.","Приглашайте людей кнопкой «Поделиться» в Claude: технадзор и подрядчиков с правом редактирования, наблюдателей только для просмотра. Потом выберите роль здесь. Подрядчик видит в приложении только замечания своей компании. Технически любой приглашённый может прочитать весь проект, поэтому приглашайте только тех, на кого распространяется ваш NDA.")}${SH.err==="quota"?" "+T("The storage of this app is full: some photos were not uploaded.","Хранилище приложения заполнено: часть фото не загрузилась."):""}</p>`}
+function bindShare(){if($("shOn"))$("shOn").onclick=shareOn;if($("shOff"))$("shOff").onclick=shareOff;$("project").querySelectorAll("select[data-mem]").forEach(s=>s.onchange=()=>setMember(s.dataset.mem,s.value))}
+// ---------- a defect for people who only look or only fix ----------
+async function openDefectRO(d){cur.edit=null;cur.sheetKind="ro";const th=async ids=>(await Promise.all((ids||[]).map(async id=>{const u=await thumbURL(id);return u?`<img src="${u}" alt="" data-view="${esc(id)}" style="width:96px;height:96px;object-fit:cover;border-radius:12px;margin:0 8px 8px 0">`:""}))).join("");
+ const fix=can("fix")&&d.who===SH.who;const ph=await th(d.photos),af=await th(d.after);
+ openSheet(`<div class="pnav"><button class="l" id="roClose">${T("Close","Закрыть")}</button><b>${esc(ref(d))}</b><span class="r"></span></div><div class="pbody">
+  <div class="dhead"><span class="circ s${d.status}">${d.status===2?IC.check:d.status===3?"–":""}</span><div><b>${esc(DST()[d.status])}</b><span>${esc(where(d))}</span></div></div>
+  ${ph?`<div style="margin-bottom:14px">${ph}</div>`:""}
+  <div class="group"><div class="cellw"><b style="font-size:1.05rem">${esc(titleFor(d))}</b>${d.note?`<p class="tip" style="margin:6px 0 0">${esc(d.note)}</p>`:""}</div>
+   <div class="cell"><span class="grow">${T("Company","Компания")}</span><span class="v">${esc(d.who)}</span></div>
+   <div class="cell"><span class="grow">${T("Fix by","Исправить до")}</span><span class="v${late(d)?" late":""}">${esc(fmtY(d.due))}${d.pri==="A"?` · ${esc(priName("A"))}`:""}</span></div></div>
+  <div class="ghead">${T("After the fix","После исправления")}</div><div style="margin-bottom:18px">${af||`<p class="tip" style="margin:0">${T("No photos yet","Фото пока нет")}</p>`}</div>
+  ${fix&&d.status<2?`<div class="group">${d.status===0?`<button class="cell act" id="roFixed">${IC.check}<span class="grow">${T("Mark fixed","Отметить исправленным")}</span></button>`:`<div class="cell"><span class="grow"><span class="s">${T("Waiting for the check","Ждёт проверки")}</span></span></div>`}
+   ${SH.assets?`<label class="cell act upl">${IC.cam}<span class="grow">${T("Add a photo of the fix","Добавить фото исправления")}</span><input type="file" accept="image/*" capture="environment" id="roPh"></label>`:""}</div>`:""}
+  ${(d.log||[]).length?`<div class="ghead">${T("History","История")}</div><div class="group">${d.log.slice().reverse().map(e=>`<div class="cell"><span class="grow"><span class="t" style="font-size:.94rem">${esc(LOGTXT(e.a))}</span>${e.note?`<span class="s">${esc(e.note)}</span>`:""}</span><span class="v" style="font-size:.82rem">${esc(fmtT(e.t))}</span></div>`).join("")}</div>`:""}
+  ${d.level&&!d.noloc?`<div class="group"><button class="cell act" id="roShow"><span class="grow">${T("Show on the plan","Показать на плане")}</span></button></div>`:""}</div>`);
+ $("roClose").onclick=()=>{closeSheet();refresh()};
+ $("panel").onclick=e=>{const v=e.target.closest("[data-view]");if(v)viewPhoto(v.dataset.view)};
+ if($("roShow"))$("roShow").onclick=()=>{closeSheet();cur.level=d.level;cur.room=d.room;cur.cand=null;cur.vb=null;location.hash="#plan";route();setTimeout(()=>zoomToDefect(d),160)};
+ if($("roPh"))$("roPh").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;busy(true,T("Adding photo","Добавляю фото"),"",.5);try{const id=uid("p");await putBlob(id,await shrink(f));(d.after=d.after||[]).push(id);save()}catch(x){toast(T("Could not read the photo","Не удалось прочитать фото"))}busy(false);openDefectRO(d)};
+ if($("roFixed"))$("roFixed").onclick=async()=>{const note=await askText(T("What was done? Optional","Что сделано? Необязательно"),"",[T("Fixed","Исправлено"),T("Replaced","Заменено"),T("Cleaned","Очищено")],"text",{allowEmpty:true,ok:T("Mark fixed","Отметить")});if(note===null)return;setStatus(d,1,note||undefined);save();chrome();closeSheet();refresh();toast(T("Marked fixed. The owner will check it.","Отмечено исправленным. Заказчик проверит."),3000)}}
+// the project page for people who are not the owner
+async function renderProjectRO(){$("project").innerHTML=`<div class="wrap"><h1 class="lt">${T("Project","Проект")}</h1>
+ <div class="group"><div class="cell"><span class="grow">${T("Name","Название")}</span><span class="v">${esc(S.name)}</span></div><div class="cell"><span class="grow">${T("Handover date","Дата сдачи")}</span><span class="v">${esc(fmtY(S.target))}</span></div>${S.by?`<div class="cell"><span class="grow">${T("Prepared by","Составитель")}</span><span class="v">${esc(S.by)}</span></div>`:""}</div>
+ ${await shareBlock()}
+ <div class="ghead">${T("Working in the field","Работа на объекте")}</div>
+ <div class="group"><label class="cell"><span class="grow">${T("Sunlight mode: stronger contrast","Режим солнца: контрастнее")}</span><input type="checkbox" switch id="sSun"${S.sun?" checked":""}></label><label class="cell"><span class="grow">${T("Room colours on the plan","Цвета готовности на плане")}</span><input type="checkbox" switch id="sTint"${S.tint?" checked":""}></label></div>
+ <div class="ghead">${T("Language","Язык")}</div>
+ <div class="group"><div class="cell"><span class="grow">${T("App","Приложение")}</span><div class="seg sm" id="lang"><button data-v="ru" aria-pressed="${LANG==="ru"}">RU</button><button data-v="en" aria-pressed="${LANG==="en"}">EN</button></div></div></div>
+ <p class="gfoot" style="text-align:center">Handova · ${APPV}</p></div>`;
+ $("sSun").onchange=e=>{S.sun=e.target.checked;saveLocal();chrome()};$("sTint").onchange=e=>{S.tint=e.target.checked;saveLocal();chrome()};
+ $("lang").onclick=e=>{const b=e.target.closest("[data-v]");if(!b)return;LANG=b.dataset.v;try{localStorage.setItem("ht-lang",LANG)}catch(x){}S.lang=LANG;saveLocal();route()};bindShare()}
+
 // ---------- language ----------
 let LANG="en";try{LANG=localStorage.getItem("ht-lang")||((navigator.language||"").toLowerCase().startsWith("ru")?"ru":"en")}catch(e){}
 const T=(en,ru)=>LANG==="ru"?ru:en;
@@ -1253,9 +1593,11 @@ function openDB(){return new Promise(res=>{try{const r=indexedDB.open("handover-
 function idb(store,mode,fn){return new Promise((res,rej)=>{try{const t=db.transaction(store,mode);const q=fn(t.objectStore(store));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}catch(e){rej(e)}})}
 async function loadState(){if(db){try{return await idb("kv","readonly",s=>s.get("state"))}catch(e){}}return mem.state}
 let saveT=null;
-function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{snapHistory();const copy=JSON.parse(JSON.stringify(S));if(db){try{await idb("kv","readwrite",s=>s.put(copy,"state"));return}catch(e){}}mem.state=copy},250)}
+function save(){shareDirty();clearTimeout(saveT);saveT=setTimeout(async()=>{snapHistory();const copy=JSON.parse(JSON.stringify(S));if(db){try{await idb("kv","readwrite",s=>s.put(copy,"state"));return}catch(e){}}mem.state=copy},250)}
 async function putBlob(id,blob){if(db){try{await idb("photos","readwrite",s=>s.put(blob,id));return}catch(e){}}mem.photos.set(id,blob)}
-async function getBlob(id){if(db){try{const b=await idb("photos","readonly",s=>s.get(id));if(b)return b}catch(e){}}return mem.photos.get(id)}
+async function getBlob(id){if(db){try{const b=await idb("photos","readonly",s=>s.get(id));if(b)return b}catch(e){}}const m=mem.photos.get(id);if(m)return m;
+ // a shared file: fetched from Claude once, then kept on the device
+ if(typeof id==="string"&&id.startsWith("a:")){try{const r=await fetch("/_blob/"+id.slice(2));if(r.ok){const b=await r.blob();await putBlob(id,b);return b}}catch(e){}}return null}
 async function delBlob(id){if(!id)return;for(const k of[id,"t_"+id]){if(db){try{await idb("photos","readwrite",s=>s.delete(k))}catch(e){}}mem.photos.delete(k);if(urls.has(k)){URL.revokeObjectURL(urls.get(k));urls.delete(k)}}}
 async function blobURL(id){if(!id)return null;if(urls.has(id))return urls.get(id);const b=await getBlob(id);if(!b)return null;const u=URL.createObjectURL(b);urls.set(id,u);return u}
 const canvasBlob=(c,type,q)=>new Promise(r=>c.toBlob(b=>r(b),type,q));
@@ -1267,7 +1609,7 @@ const tick=()=>new Promise(r=>setTimeout(r,16));
 const env={ios:/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1),standalone:!!(navigator.standalone||(window.matchMedia&&matchMedia("(display-mode: standalone)").matches)),framed:(()=>{try{return window.top!==window}catch(e){return true}})(),persisted:null,usage:null,quota:null};
 async function checkStorage(askIt){try{if(navigator.storage){if(navigator.storage.persisted)env.persisted=await navigator.storage.persisted();if(!env.persisted&&askIt&&navigator.storage.persist)env.persisted=await navigator.storage.persist();if(navigator.storage.estimate){const e=await navigator.storage.estimate();env.usage=e.usage;env.quota=e.quota}}}catch(e){}}
 const mb=n=>n==null?"":(n/1048576<10?(n/1048576).toFixed(1):Math.round(n/1048576))+" MB";
-function needBackup(){if(!S||!S.defects.length)return false;const b=S.lastBackup;if(!b)return S.defects.length>=8;return S.seq-b.seq>=20||(days(b.d,today())>=7&&S.seq>b.seq)}
+function needBackup(){if(SH.on||!S||!S.defects.length)return false;const b=S.lastBackup;if(!b)return S.defects.length>=8;return S.seq-b.seq>=20||(days(b.d,today())>=7&&S.seq>b.seq)}
 
 // ---------- geometry ----------
 const rect2pts=(x,y,w,h)=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
@@ -1405,7 +1747,9 @@ function labelsIn(L,pts){return(L.plan&&L.plan.labels||[]).filter(l=>inPoly(l.x,
 function freeName(L,pts){const used=new Set(levelRooms(L.id).map(r=>r.name.toLowerCase()));const c=centroid(pts);const ls=labelsIn(L,pts).sort((a,b)=>Math.hypot(a.x-c[0],a.y-c[1])-Math.hypot(b.x-c[0],b.y-c[1]));return(ls.find(l=>!used.has(l.t.toLowerCase()))||ls[0]||{}).t||null}
 async function regionAt(L,x,y,reuse){const g=await getGrid(L);if(!g)return{err:"nogrid"};const reg=takenGrid(L,g,reuse);const[mx,my]=toMask(L,g,x,y);
  if(mx<0||my<0||mx>=g.W||my>=g.H)return{err:"none"};if(reg[Math.round(my)*g.W+Math.round(mx)]===-1&&!reuse)return{err:"taken"};
- const res=growRooms(g,[{x:mx,y:my,v:1}],reg);if(!res.length)return{err:"none"};return{pts:res[0].pts.map(([a,b])=>fromMask(L,g,a,b))}}
+ // on a photo a tap often lands on a line (a name, a piece of furniture): start from the nearest free spot
+ let sx=mx,sy=my;if(photoLevel(L)){[sx,sy]=freeNear(g,mx,my,Math.round((g.mmPx?600/g.mmPx:20)))}
+ const res=growRooms(g,[{x:sx,y:sy,v:1}],reg);if(!res.length)return{err:"none"};return{pts:res[0].pts.map(([a,b])=>fromMask(L,g,a,b))}}
 async function addRoomAt(x,y,reuse,given){const L=lvl(cur.level);const R=given||await regionAt(L,x,y,reuse);
  if(R.err==="nogrid"){toast(T("This plan has no walls to follow. Draw the room with your finger instead.","На этом плане не видно стен. Обведите комнату пальцем."),4200);setMode("trace",reuse?reuse.id:null);return}
  if(R.err==="taken"){const r=roomAt(x,y);if(r){selectRoom(r.id);toast(T(`${r.name} is already here`,`Здесь уже есть «${r.name}»`))}return}
@@ -1557,18 +1901,23 @@ async function planRooms(B,labels,pw,ph,realScale){const D=distMap(B.m,B.W,B.H);
  gridTemp={m:B.m,out,W:B.W,H:B.H,P:B.P,mmPx:B.mmPx,D};
  return{rooms,mask:{blob:await maskBlob(B.m,out,B.W,B.H),W:B.W,H:B.H,P:B.P,mmPx:B.mmPx}}}
 let gridTemp=null;
-async function readImage(file){const u=URL.createObjectURL(file);let img;try{img=await loadImg(u)}catch(e){URL.revokeObjectURL(u);throw new Error("image")}
+async function readImage(file,target){const u=URL.createObjectURL(file);let img;try{img=await loadImg(u)}catch(e){URL.revokeObjectURL(u);throw new Error("image")}
  const k=Math.min(1,Math.sqrt(MAXPX/(img.width*img.height)),8192/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);
- const blob=await canvasBlob(c,"image/jpeg",.9);const B=maskFromImage(c,c.width,c.height);const res=await planRooms(B,[],c.width,c.height);const w=c.width,h=c.height;c.width=c.height=1;
- return{name:file.name.replace(/\.[a-z]+$/i,""),plan:{blob,w,h,src:file.name,labels:[]},scale:null,...res}}
+ // a photo of a printed plan: the sheet is found, straightened and its light evened out, so the plan reads like a scan
+ await tick();const pp=photoPrep(c);const pc=pp.canvas;await tick();
+ const blob=await canvasBlob(pc,"image/jpeg",.88);const B=photoMask(pc,pc.width,pc.height);await tick();const res=await planRooms(B,[],pc.width,pc.height);const w=pc.width,h=pc.height;
+ // a level read from this photo before straightening: its rooms and marks move with the picture
+ let remap=null;if(target&&target.plan&&(target.peng||0)<2){const sx=c.width/target.plan.w,sy=c.height/target.plan.h;remap=(a,b)=>pp.fromSrc(a*sx,b*sy)}
+ c.width=c.height=1;if(pc!==c)pc.width=pc.height=1;
+ return{name:file.name.replace(/\.[a-z]+$/i,""),plan:{blob,w,h,src:file.name,labels:[]},scale:null,photo:1,remap,...res}}
 async function storeLevel(r,target){let L=target;const pid=uid("plan"),mid=uid("mask");await putBlob(pid,r.plan.blob);await putBlob(mid,r.mask.blob);const plan={img:pid,w:r.plan.w,h:r.plan.h,src:r.plan.src,labels:r.plan.labels};const mask={id:mid,W:r.mask.W,H:r.mask.H,P:r.mask.P,mmPx:r.mask.mmPx};
- if(!L){L={id:uid("L"),name:r.name,plan,scale:r.scale,mask,eng:ENGINE,...(r.src?{src:r.src}:{})};S.levels.push(L);r.rooms.forEach(x=>S.rooms.push({id:uid("r"),level:L.id,name:x.name,pts:x.pts,...(x.check?{check:x.check}:{}),...(x.exp?{exp:x.exp}:{})}));gridCache.set(L.id,gridTemp);return{L,added:r.rooms.length,flagged:r.rooms.filter(x=>x.check).length}}
+ if(!L){L={id:uid("L"),name:r.name,plan,scale:r.scale,mask,eng:ENGINE,...(r.photo?{peng:PENG}:{}),...(r.src?{src:r.src}:{})};S.levels.push(L);r.rooms.forEach(x=>S.rooms.push({id:uid("r"),level:L.id,name:x.name,pts:x.pts,...(x.check?{check:x.check}:{}),...(x.exp?{exp:x.exp}:{})}));gridCache.set(L.id,gridTemp);return{L,added:r.rooms.length,flagged:r.rooms.filter(x=>x.check).length}}
  // replacing the plan of a level: keep rooms by name, keep defects
- const old=size(L);const kx=r.plan.w/old.w,ky=r.plan.h/old.h;if(L.plan)await delBlob(L.plan.img);if(L.mask)await delBlob(L.mask.id);L.plan=plan;L.mask=mask;L.scale=r.scale;L.eng=ENGINE;if(r.src){const old=L.src;L.src=r.src;if(old&&old.id!==r.src.id&&!S.levels.some(x=>x!==L&&x.src&&x.src.id===old.id))await delBlob(old.id)}gridCache.set(L.id,gridTemp);
- const rs=levelRooms(L.id);const used=new Set();let added=0;const fresh=[];const sc=pts=>pts.map(([x,y])=>[Math.round(x*kx),Math.round(y*ky)]);
+ const old=size(L);const kx=r.plan.w/old.w,ky=r.plan.h/old.h;const mv=r.remap||((x,y)=>[x*kx,y*ky]);const mvR=(x,y)=>mv(x,y).map(Math.round);if(L.plan)await delBlob(L.plan.img);if(L.mask)await delBlob(L.mask.id);L.plan=plan;L.mask=mask;L.scale=r.scale;L.eng=ENGINE;if(r.photo)L.peng=PENG;if(r.src){const old=L.src;L.src=r.src;if(old&&old.id!==r.src.id&&!S.levels.some(x=>x!==L&&x.src&&x.src.id===old.id))await delBlob(old.id)}gridCache.set(L.id,gridTemp);
+ const rs=levelRooms(L.id);const used=new Set();let added=0;const fresh=[];const sc=pts=>pts.map(([x,y])=>mvR(x,y));
  // what the user fixed by hand stays: rooms drawn, joined, split or reshaped keep their outline, and deleted rooms do not come back
  const own=rs.filter(o=>o.own);for(const o of own){o.pts=sc(o.pts);used.add(o)}const ownN=new Set(own.map(o=>o.name.toLowerCase())),ownP=own.map(o=>o.pts);
- if(L.gone)L.gone=L.gone.map(g=>({...g,x:Math.round(g.x*kx),y:Math.round(g.y*ky)}));const gone=L.gone||[];
+ if(L.gone)L.gone=L.gone.map(g=>{const[x,y]=mvR(g.x,g.y);return{...g,x,y}});const gone=L.gone||[];
  const found=r.rooms.filter(n=>!ownN.has(n.name.toLowerCase())&&!(ownP.length&&covered(n.pts,ownP)>=.5)&&!gone.some(g=>g.t.toLowerCase()===n.name.toLowerCase()&&inPoly(g.x,g.y,n.pts)));
  // same name on the same floor (numbered names like "Corridor 1" and "Corridor 2" can swap between readings)
  for(const n of found){const o=rs.find(x=>!used.has(x)&&x.name.toLowerCase()===n.name.toLowerCase()&&overlap(sc(x.pts),n.pts)>=.15);if(o){used.add(o);o.pts=n.pts;o.check=n.check||null;o.exp=n.exp||null}else fresh.push(n)}
@@ -1584,13 +1933,16 @@ async function storeLevel(r,target){let L=target;const pid=uid("plan"),mid=uid("
  for(const o of rs)if(!used.has(o)){const ds=roomDefects(o.id);const keep=!!(o.handover||o.checks&&Object.keys(o.checks).length);const p=sc(o.pts);const c=centroid(p);
   const host=keep?null:now.find(x=>inPoly(c[0],c[1],x.pts));
   // each defect goes to the new room it stands in (an old room may now be split in two), else to the one that took the room
-  if(host){ds.forEach(d=>{const x=d.x*kx,y=d.y*ky;const to=now.find(r=>inPoly(x,y,r.pts))||host;d.room=to.id;moved.add(d)});S.rooms=S.rooms.filter(x=>x!==o)}else if(ds.length||keep)o.pts=p;else S.rooms=S.rooms.filter(x=>x!==o)}
+  if(host){ds.forEach(d=>{const[x,y]=mv(d.x,d.y);const to=now.find(r=>inPoly(x,y,r.pts))||host;d.room=to.id;moved.add(d)});S.rooms=S.rooms.filter(x=>x!==o)}else if(ds.length||keep)o.pts=p;else S.rooms=S.rooms.filter(x=>x!==o)}
  // defects follow the new picture of the plan, and stay inside their room
- S.defects.filter(d=>d.level===L.id).forEach(d=>{d.x=Math.round(d.x*kx);d.y=Math.round(d.y*ky);const ro=room(d.room);if(ro&&!inPoly(d.x,d.y,ro.pts)){const c=centroid(ro.pts);d.x=Math.round(c[0]);d.y=Math.round(c[1])}});
+ S.defects.filter(d=>d.level===L.id).forEach(d=>{[d.x,d.y]=mvR(d.x,d.y);const ro=room(d.room);if(ro&&!inPoly(d.x,d.y,ro.pts)){const c=centroid(ro.pts);d.x=Math.round(c[0]);d.y=Math.round(c[1])}});
  return{L,added:r.rooms.length,newRooms:added,flagged:r.rooms.filter(x=>x.check).length}}
 // version of the plan reader. Levels read by an older one can be read again from the stored file
 const ENGINE=8;
-const staleLevel=L=>!!(L&&L.plan&&(L.eng||0)<ENGINE);
+// version of the photo reader. Photos read before straightening can be read again
+const PENG=2;
+const photoLevel=L=>!!(L&&(L.src&&L.src.page===0||L.peng));
+const staleLevel=L=>!!(L&&L.plan&&((L.eng||0)<ENGINE||photoLevel(L)&&(L.peng||0)<PENG));
 async function refindRooms(L){const b=L&&L.src&&await getBlob(L.src.id);if(!b)return false;let f=b;
  if(!(b instanceof File)){try{f=new File([b],(L.plan&&L.plan.src||"plan.pdf").split(",")[0],{type:b.type||"application/pdf"})}catch(e){f=b}}
  try{f.__srcId=L.src.id}catch(e){}await importFiles([f],L);return true}
@@ -1607,7 +1959,7 @@ async function importFiles(files,target){files=[...files];if(!files.length)retur
    for(let pi=0;pi<n;pi++){const p=pages[pi];const page=await doc.getPage(p);page.__oc=oc;const pl=n>1?`${T("page","страница")} ${p}/${n} · `:"";
     const r=await readPdfPage(lib,page,f.name,n>1?p:0,(s,x)=>busy(true,null,fl+pl+s,(fi+(pi+x)/n)/files.length));
     if(r.empty&&n>1){skipped++;continue}if(srcId)r.src={id:srcId,page:p};const o=await storeLevel(r,target);made.push(o.L);rooms+=o.added;flagged+=o.flagged||0;save()}}
-  else if(f.type.startsWith("image/")||/\.(jpe?g|png|webp|heic)$/i.test(f.name)){busy(true,null,fl+T("Reading the picture","Читаю изображение"),(fi+.3)/files.length);const r=await readImage(f);if(srcId)r.src={id:srcId,page:0};const o=await storeLevel(r,target);made.push(o.L);save()}
+  else if(f.type.startsWith("image/")||/\.(jpe?g|png|webp|heic)$/i.test(f.name)){busy(true,null,fl+T("Reading the picture","Читаю изображение"),(fi+.3)/files.length);const r=await readImage(f,target);if(srcId)r.src={id:srcId,page:0};const o=await storeLevel(r,target);made.push(o.L);save()}
   else{if(srcId&&!f.__srcId)await delBlob(srcId);toast(T("Use a PDF, JPG or PNG file","Нужен файл PDF, JPG или PNG"))}}}
  catch(e){busy(false);console.error(e);const m=String(e&&e.message);await ask(m.includes("load")||m.includes("timeout")?T("Could not open the PDF","Не удалось открыть PDF"):T("Could not read this file","Не удалось прочитать файл"),T("OK","Понятно"),false,m.includes("load")?T("The PDF reader downloads from the internet the first time. Check the connection and try again.","Модуль чтения PDF загружается из интернета при первом запуске. Проверьте связь и попробуйте снова."):"");save();route();return}
  busy(false);if(!made.length){route();return}
@@ -1980,7 +2332,7 @@ $("card").addEventListener("click",async e=>{const o=e.target.closest("[data-ope
  if(k==="rmerge"){setMode("merge",r.id);return}
  if(k==="rsplit"){setMode("split",r.id);zoomTo(r.pts);return}
  if(k==="rnot"){deleteRoom(r);return}
- if(k==="more"){const v=await actions(r.name,"",[{t:r.accepted?T("Accepted: undo","Принята: отменить"):r.checked?T("Checked: undo","Осмотрена: отменить"):T("Checked, all good","Осмотрена, всё хорошо"),v:"chk"},{t:T("Room sheet PDF","Лист комнаты PDF"),v:"sheet"},{t:T("Rename","Переименовать"),v:"rn"},{t:T("Join with a neighbour","Объединить с соседней"),v:"mg"},{t:T("Split in two","Разделить на две"),v:"sp"},{t:T("Find the walls again","Найти стены заново"),v:"rs"},{t:T("Draw the shape with a finger","Обвести пальцем"),v:"tr"},{t:T("Delete room","Удалить комнату"),v:"del",d:1}]);
+ if(k==="more"){const v=await actions(r.name,"",[{t:r.accepted?T("Accepted: undo","Принята: отменить"):r.checked?T("Checked: undo","Осмотрена: отменить"):T("Checked, all good","Осмотрена, всё хорошо"),v:"chk"},{t:T("Room sheet PDF","Лист комнаты PDF"),v:"sheet"},{t:T("Rename","Переименовать"),v:"rn"},{t:T("Join with a neighbour","Объединить с соседней"),v:"mg"},{t:T("Split in two","Разделить на две"),v:"sp"},{t:T("Find the walls again","Найти стены заново"),v:"rs"},{t:T("Draw the shape with a finger","Обвести пальцем"),v:"tr"},{t:T("Delete room","Удалить комнату"),v:"del",d:1}].filter(x=>can("edit")||x.v==="chk"||x.v==="sheet"));
   if(v==="chk"){if(r.accepted||r.checked){r.accepted=false;r.checked=false}else r.checked=true;save();renderCard();renderMarks();renderLevels();chrome();if(r.checked&&roomDefects(r.id).some(openD))toast(T("Turns green when all its defects are closed","Станет зелёной, когда закроют все замечания"),3200)}
   if(v==="sheet")prepare(T("Preparing the room sheet","Готовлю лист комнаты"),p=>roomPdf(r,p));
   if(v==="rn"){const n=await askText(T("Room name","Название комнаты"),r.name,labelsIn(lvl(r.level),r.pts).map(l=>l.t));if(n){r.name=n;r.named=1;save();renderCard();renderMarks()}}
@@ -2010,7 +2362,7 @@ function openRooms(){const L=lvl(cur.level);const rs=levelRooms(L.id).slice().so
 function newDefect(o,opt={}){const L=lvl(o.level);const r=room(o.room);let x=o.x,y=o.y,noloc=false;if(x==null&&r){[x,y]=centroid(r.pts).map(Math.round)}if(x==null&&L){const{w,h}=size(L);x=Math.round(w/2);y=Math.round(h/2);noloc=true}
  const last=live()[live().length-1];const who=o.who||(last?last.who:S.who[0]);
  openDefect({level:o.level,room:o.room,x,y,title:o.title||"",lib:o.lib||null,trade:o.trade||(last?last.trade:"fin"),who,pri:o.pri||"B",due:addDays(PRI[o.pri||"B"][2]),status:0,note:"",photos:[],after:[],marks:{},returned:0,log:[],noloc,check:o.check||null},opt)}
-function openDefect(d,opt={}){cur.edit=d;cur.snapshot=JSON.parse(JSON.stringify(d));cur.photos=(d.photos||[]).slice();cur.after=(d.after||[]).slice();cur.marks=JSON.parse(JSON.stringify(d.marks||{}));cur.tmp=new Set();cur.dueTouched=!!d.n;cur.priTouched=!!d.n;
+function openDefect(d,opt={}){if(SH.on&&!can("add")){openDefectRO(d);return}cur.edit=d;cur.snapshot=JSON.parse(JSON.stringify(d));cur.photos=(d.photos||[]).slice();cur.after=(d.after||[]).slice();cur.marks=JSON.parse(JSON.stringify(d.marks||{}));cur.tmp=new Set();cur.dueTouched=!!d.n;cur.priTouched=!!d.n;
  cur.draftD={trade:d.trade,who:d.who,pri:d.pri,status:d.status,lib:d.lib||null};cur.libAll=false;$("toast").classList.remove("on");cur.sheetKind="defect";drawDefect()}
 const isNew=()=>cur.edit&&!cur.edit.n;
 function libChips(){const d=cur.edit;const used=Object.entries(S.libUse||{}).sort((a,b)=>b[1]-a[1]).map(x=>x[0]).filter(libOf);const r=room(d.room);const base=TYPELIB[roomType(r&&r.name)]||TYPELIB.generic;
@@ -2201,9 +2553,9 @@ async function renderDefects(){const all=live();const f=cur.dfilter,q=cur.dq.tri
  <div class="search">${IC.search}<input id="dq" placeholder="${T("Search","Поиск")}" value="${esc(cur.dq)}"></div>
  <div class="seg" id="dseg" style="margin-bottom:12px">${[["open",T("Open","Открытые"),n[0]],["check",T("To check","Проверить"),n[1]],["closed",T("Closed","Закрытые"),n[2]]].map(([k,l,c])=>`<button data-f="${k}" aria-pressed="${f===k}">${l} ${c}</button>`).join("")}</div>
  ${whos.length>1?`<div class="chips scroll" id="dwho" style="margin-bottom:18px"><button data-w="all" aria-pressed="${cur.dwho==="all"}">${T("All companies","Все компании")}</button>${whos.map(w=>`<button data-w="${esc(w)}" aria-pressed="${cur.dwho===w}">${esc(w)}</button>`).join("")}</div>`:""}
- ${ds.length?groups.map(([w,list])=>`<div class="ghead">${esc(w)} · ${list.length}</div><div class="group">${list.map(row).join("")}</div>`).join(""):`<div class="empty">${f==="open"?`<b>${T("No open defects","Открытых замечаний нет")}</b><span>${T("Add one from the plan with the red button","Добавьте с плана красной кнопкой")}</span>`:T("Nothing here","Здесь пусто")}</div>`}
- ${f==="open"&&ds.length?`<p class="gfoot" style="margin-top:-14px">${T("Tap the circle when an item is fixed. Then check it and tap again to close it.","Нажмите кружок, когда замечание исправлено. Потом проверьте и нажмите ещё раз, чтобы закрыть.")}</p>`:""}
- ${f==="check"&&ds.length?`<p class="gfoot" style="margin-top:-14px">${T("Tip: on the plan, Check fixes walks you through them one by one.","Совет: на плане «Проверить исправления» проведёт по ним по очереди.")}</p>`:""}</div>`;
+ ${ds.length?groups.map(([w,list])=>`<div class="ghead">${esc(w)} · ${list.length}</div><div class="group">${list.map(row).join("")}</div>`).join(""):`<div class="empty">${f==="open"?`<b>${T("No open defects","Открытых замечаний нет")}</b>${can("add")?`<span>${T("Add one from the plan with the red button","Добавьте с плана красной кнопкой")}</span>`:""}`:T("Nothing here","Здесь пусто")}</div>`}
+ ${f==="open"&&ds.length&&can("fix")?`<p class="gfoot" style="margin-top:-14px">${can("add")?T("Tap the circle when an item is fixed. Then check it and tap again to close it.","Нажмите кружок, когда замечание исправлено. Потом проверьте и нажмите ещё раз, чтобы закрыть."):T("Tap the circle when an item is fixed. The owner then checks it.","Нажмите кружок, когда замечание исправлено. Заказчик потом проверит.")}</p>`:""}
+ ${f==="check"&&ds.length&&can("add")?`<p class="gfoot" style="margin-top:-14px">${T("Tip: on the plan, Check fixes walks you through them one by one.","Совет: на плане «Проверить исправления» проведёт по ним по очереди.")}</p>`:""}</div>`;
  $("dseg").onclick=e=>{const b=e.target.closest("[data-f]");if(b){cur.dfilter=b.dataset.f;renderDefects()}};
  if($("dwho"))$("dwho").onclick=e=>{const b=e.target.closest("[data-w]");if(b){cur.dwho=b.dataset.w;renderDefects()}};
  $("dq").oninput=e=>{cur.dq=e.target.value;clearTimeout(renderDefects.t);renderDefects.t=setTimeout(async()=>{await renderDefects();const i=$("dq");i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)};
@@ -2252,7 +2604,7 @@ function icsFile(){const dl=dlpInfo();const ev=[];const d8=s=>s.replace(/-/g,"")
  if(dl){add(addDays(-60,dl.end),`${S.name}: ${TR("DLP inspection in 2 months","осмотр перед концом гарантии через 2 месяца",LANG)}`,TR("Book the end of defects liability inspection","Назначьте осмотр перед окончанием гарантии",LANG));add(addDays(-30,dl.end),`${S.name}: ${TR("DLP ends in 30 days","гарантия заканчивается через 30 дней",LANG)}`,TR("List all defects before the period ends","Зафиксируйте все дефекты до конца периода",LANG));add(dl.end,`${S.name}: ${TR("DLP ends today","гарантия заканчивается сегодня",LANG)}`,"")}
  else add(S.target,`${S.name}: ${TR("handover","сдача объекта",LANG)}`,"");
  return new File([`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Handova//EN\r\nCALSCALE:GREGORIAN\r\n${ev.join("\r\n")}\r\nEND:VCALENDAR\r\n`],fileName(`${S.name} reminders`)+".ics",{type:"text/calendar"})}
-async function renderProject(){const lv=await Promise.all(S.levels.map(async l=>{const u=l.plan?await blobURL(l.plan.img):null;const rs=levelRooms(l.id);
+async function renderProject(){if(SH.on&&role()!=="owner"){await renderProjectRO();return}const lv=await Promise.all(S.levels.map(async l=>{const u=l.plan?await blobURL(l.plan.img):null;const rs=levelRooms(l.id);
   return`<button class="cell" data-lv="${l.id}">${u?`<img src="${u}" alt="" class="lvth">`:`<span class="ic" style="background:#8e8e93">${IC.plan}</span>`}<span class="grow"><span class="t">${esc(lvName(l))}</span><span class="s">${rs.length} ${T(rs.length===1?"room":"rooms",plural(rs.length,"комната","комнаты","комнат"))}${l.scale&&l.plan?` · ${fmtA(rs.reduce((t,r)=>t+areaM2(r),0))} m²`:l.plan?` · ${T("no scale","без масштаба")}`:""}</span></span>${chev}</button>`}));
  const dl=dlpInfo();const storeOk=env.persisted===true;const showInstall=env.ios&&!env.standalone&&!env.framed;
  $("project").innerHTML=`<div class="wrap"><h1 class="lt">${T("Project","Проект")}</h1>
@@ -2263,6 +2615,7 @@ async function renderProject(){const lv=await Promise.all(S.levels.map(async l=>
  <div class="ghead">${T("Companies","Компании")}</div>
  <div class="group">${S.who.map((w,i)=>`<button class="cell" data-who="${i}"><span class="grow"><span class="t">${esc(w)}</span>${Object.entries(S.tradeWho||{}).filter(([,v])=>v===w).length?`<span class="s">${Object.entries(S.tradeWho).filter(([,v])=>v===w).map(([k])=>tradeName(k)).join(", ")}</span>`:""}</span><span class="v">${live().filter(d=>d.who===w&&openD(d)).length||""}</span>${chev}</button>`).join("")}<button class="cell act" id="whoAdd"><span class="grow">${T("Add company","Добавить компанию")}</span></button></div>
  <p class="gfoot">${T("The app remembers which company does which trade and suggests it next time.","Приложение запоминает, какая компания делает какой вид работ, и подставляет её в следующий раз.")}</p>
+ ${await shareBlock()}
  <div class="ghead">${T("Handover and defects liability","Сдача и гарантийный период")}</div>
  <div class="group"><label class="cell"><span class="grow">${T("Handed over on","Объект сдан")}</span><input type="date" id="sHanded" value="${S.handed||""}"></label><label class="cell"><span class="grow">${T("Liability period","Гарантийный период")}</span><select id="sDlp">${[6,12,18,24,36].map(m=>`<option value="${m}"${(S.dlpMonths||12)===m?" selected":""}>${m} ${T("months","мес.")}</option>`).join("")}</select></label>
   ${dl?`<div class="cell"><span class="grow">${T("Ends","Заканчивается")}</span><span class="v">${fmtY(dl.end)} · ${dl.left>=0?nDays(dl.left):T("ended","закончился")}</span></div>`:""}<button class="cell act" id="sIcs">${IC.cal}<span class="grow">${dl?T("Add DLP reminders to the calendar","Напоминания о гарантии в календарь"):T("Add the handover date to the calendar","Дату сдачи в календарь")}</span></button></div>
@@ -2277,8 +2630,9 @@ async function renderProject(){const lv=await Promise.all(S.levels.map(async l=>
   <button class="cell act" id="bDown"><span class="grow">${T("Save a backup","Сохранить резервную копию")}</span></button><label class="cell act upl"><span class="grow">${T("Restore from a backup","Восстановить из копии")}</span><input type="file" accept="application/json,.json" id="bFile"></label>
   ${(S.trash||[]).length?`<button class="cell act" id="bTrash"><span class="grow">${T("Recently deleted","Недавно удалённые")}</span><span class="v">${S.trash.length}</span>${chev}</button>`:""}
   <button class="cell act" id="bDemo"><span class="grow">${T("Open the example project","Открыть пример проекта")}</span></button><button class="cell danger" id="bClear"><span class="grow">${T("Start a new project","Начать новый проект")}</span></button></div>
- <p class="gfoot">${db?T("Everything stays on this device, plans and photos too. Nothing is sent anywhere. Save a backup now and then, it is also how you move to another phone.","Всё хранится только на этом устройстве, планы и фото тоже. Ничего никуда не отправляется. Сохраняйте копию время от времени, через неё же переезд на другой телефон."):T("Storage is not available in this view. Open the file in Safari or Chrome to keep your data.","В этом окне хранилище недоступно. Откройте файл в Safari или Chrome, чтобы данные сохранялись.")}</p>
- <p class="gfoot" style="text-align:center">Handova · v7.9</p></div>`;
+ <p class="gfoot">${SH.on?T("The project is shared: plans, photos and defects are kept in Claude and on this device.","Проект общий: планы, фото и замечания хранятся в Claude и на этом устройстве."):db?T("Everything stays on this device, plans and photos too. Nothing is sent anywhere. Save a backup now and then, it is also how you move to another phone.","Всё хранится только на этом устройстве, планы и фото тоже. Ничего никуда не отправляется. Сохраняйте копию время от времени, через неё же переезд на другой телефон."):T("Storage is not available in this view. Open the file in Safari or Chrome to keep your data.","В этом окне хранилище недоступно. Откройте файл в Safari или Chrome, чтобы данные сохранялись.")}</p>
+ <p class="gfoot" style="text-align:center">Handova · ${APPV}</p></div>`;
+ bindShare();
  const saveField=()=>{S.name=$("sName").value.trim()||S.name;S.target=$("sTarget").value||S.target;S.by=$("sBy").value.trim();S.handed=$("sHanded").value||null;S.dlpMonths=+$("sDlp").value||12;save();chrome()};
  ["sName","sTarget","sBy","sHanded","sDlp"].forEach(id=>$(id).onchange=()=>{saveField();if(id==="sHanded"||id==="sDlp")renderProject()});
  $("sCam").onchange=e=>{S.autoCam=e.target.checked;save()};$("sSun").onchange=e=>{S.sun=e.target.checked;save();chrome()};$("sTint").onchange=e=>{S.tint=e.target.checked;save();chrome()};
@@ -2335,7 +2689,7 @@ addEventListener("resize",()=>{if(cur.view==="plan"&&cur.vb)applyVB()});
 document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if(!$("viewer").hidden){$("viewer").click();return}if($("alert").classList.contains("on"))$("aB").querySelector("button").click();else if($("as").classList.contains("on"))$("as").click();else if($("sheet").classList.contains("on"))sheetBack();else if(cur.mode)setMode(null);else if(cur.room||cur.cand)selectRoom(null)});
 document.addEventListener("change",async e=>{const t=e.target;if(t.dataset&&t.dataset.import){const fs=[...t.files];t.value="";await importFiles(fs)}});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&S){clearTimeout(saveT);const copy=JSON.parse(JSON.stringify(S));if(db)idb("kv","readwrite",s=>s.put(copy,"state")).catch(()=>{})}});
-const dbg={};window.__ht={maskImg(){const B=dbg.B;if(!B)return null;const c=document.createElement("canvas");c.width=B.W;c.height=B.H;const x=c.getContext("2d");const im=x.createImageData(B.W,B.H);const pal=[];for(let i=0;i<500;i++){const h=(i*67)%360;const f=(n,k=(n+h/30)%12)=>.5-.45*Math.max(-1,Math.min(k-3,9-k,1));pal.push([f(0)*255,f(8)*255,f(4)*255])}
+const dbg={};window.__ht={regionAt:(L,x,y)=>regionAt(L,x,y),put:(i,b)=>putBlob(i,b),get:i=>getBlob(i),maskImg(){const B=dbg.B;if(!B)return null;const c=document.createElement("canvas");c.width=B.W;c.height=B.H;const x=c.getContext("2d");const im=x.createImageData(B.W,B.H);const pal=[];for(let i=0;i<500;i++){const h=(i*67)%360;const f=(n,k=(n+h/30)%12)=>.5-.45*Math.max(-1,Math.min(k-3,9-k,1));pal.push([f(0)*255,f(8)*255,f(4)*255])}
   for(let i=0;i<B.W*B.H;i++){let r=255,g=255,b=255;if(B.m[i]){r=g=b=0}else if(dbg.out&&dbg.out[i]){r=g=b=200}else if(dbg.reg&&dbg.reg[i]>0){[r,g,b]=pal[dbg.reg[i]%500]}im.data[i*4]=r;im.data[i*4+1]=g;im.data[i*4+2]=b;im.data[i*4+3]=255}x.putImageData(im,0,0);return c.toDataURL("image/png")},get S(){return S},get cur(){return cur},dbg,select:id=>{cur.mode=null;cur.room=id;cur.cand=null;renderCard();renderMarks();if(id)zoomTo(room(id).pts)},save:()=>{save();clearTimeout(saveT);if(db)return idb("kv","readwrite",st=>st.put(JSON.parse(JSON.stringify(S)),"state"))},
  async img(id){const L=lvl(id||cur.level);const b=await getBlob(L.plan.img);return await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)})},
  async dump(id){const L=lvl(id||cur.level);const u=await blobURL(L.plan.img);const img=await loadImg(u);const k=Math.min(1,2400/L.plan.w);const c=document.createElement("canvas");c.width=L.plan.w*k;c.height=L.plan.h*k;const x=c.getContext("2d");x.drawImage(img,0,0,c.width,c.height);
@@ -2345,7 +2699,7 @@ const dbg={};window.__ht={maskImg(){const B=dbg.B;if(!B)return null;const c=docu
 try{const fs=parseFloat(getComputedStyle(document.documentElement).fontSize);if(fs>23)document.documentElement.style.fontSize="23px";else if(fs<15)document.documentElement.style.fontSize="15px"}catch(e){}
 (async()=>{await openDB();S=migrate(await loadState());if(!S){S=blank();save()}let stored=null;try{stored=localStorage.getItem("ht-lang")}catch(e){}if(S.lang&&!stored)LANG=S.lang;route();
  if(S.levels.some(staleLevel))setTimeout(()=>toast(T("Room borders are found more precisely now. Update the level with the button on its card.","Границы комнат теперь находятся точнее. Обновите этаж кнопкой на его карточке."),{ms:7000}),1500);
- await checkStorage(true);purgeTrash();if(cur.view==="project")renderProject()})();
+ await checkStorage(true);purgeTrash();if(cur.view==="project")renderProject();shRoleCss();shareStart()})();
 }
 
 </script>
