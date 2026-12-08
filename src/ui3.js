@@ -127,7 +127,7 @@ async function purgeTrash(){const keep=[];for(const d of S.trash||[]){if(days(St
 
 // ---------- welcome ----------
 function renderWelcome(){const showInstall=env.ios&&!env.standalone&&!env.framed;
- $("welcome").innerHTML=`<div class="welcome"><div class="app">${IC.pin}</div><div class="brand">Handova</div><h1>${T("Snagging on your own plan","Замечания на вашей планировке")}</h1>
+ $("welcome").innerHTML=`<div class="welcome"><div class="app"><img src="${(document.querySelector('link[rel=icon]')||{}).href||""}" alt=""></div><div class="brand">Handova</div><h1>${T("Snagging on your own plan","Замечания на вашей планировке")}</h1>
  <div class="feat"><div>${IC.file}<p style="margin:0"><b>${T("Upload the plan","Загрузите планировку")}</b><span>${T("A PDF from the architect or a photo. Rooms, names and doors are found for you.","PDF от архитектора или фото. Комнаты, названия и двери найдутся сами.")}</span></p></div>
  <div>${IC.cam}<p style="margin:0"><b>${T("Tap the spot, take a photo","Коснитесь места и сфотографируйте")}</b><span>${T("Pick a ready phrase or say it. Circle the problem on the photo.","Выберите готовую фразу или скажите голосом. Обведите проблему на фото.")}</span></p></div>
  <div>${IC.share}<p style="margin:0"><b>${T("Send each company its PDF","Отправьте каждой компании её PDF")}</b><span>${T("With photos and the spot on the plan. Check fixes, close, sign the handover.","С фото и местом на плане. Проверяйте исправления, закрывайте, подписывайте акт.")}</span></p></div></div>
