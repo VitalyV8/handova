@@ -65,8 +65,8 @@ function roomType(name){const n=(name||"").toLowerCase();
  if(/bed|sleep|master|guest|son|daughter|nanny|спальн|детск|гостев/.test(n))return"bed";
  if(/living|lounge|salon|family|dining|office|library|majlis|cinema|gym|yoga|study|play|гостин|столов|кабинет|библиотек|зал|кинотеатр/.test(n))return"living";
  if(/corridor|lobby|hall|foyer|entr|stair|lift|gallery|vestibule|коридор|холл|прихож|лестниц|лифт|тамбур/.test(n))return"circ";
- if(/balcon|terrace|garden|pool|deck|courtyard|roof|patio|балкон|террас|сад|бассейн/.test(n))return"outdoor";
- if(/stor|plant|laundry|staff|maid|driver|service|utility|riser|кладов|техн|прачеч|постироч|персонал/.test(n))return"service";
+ if(/balcon|terrace|garden|pool|deck|courtyard|roof|patio|балкон|террас|сад|бассейн|двор/.test(n))return"outdoor";
+ if(/stor|plant|laundry|staff|maid|driver|service|utility|riser|кладов|техн|техпом|прачеч|постироч|персонал/.test(n))return"service";
  return"generic"}
 const TYPELIB={bath:["s1","m7","s12","m10","g7","f13"],kitchen:["s2","j3","m9","j4","s8","m4"],dress:["j3","j10","j6","l1","j4","j11"],bed:["f1","w1","j2","l4","m2","j4"],living:["f1","w1","l4","l7","m2","g1"],circ:["f1","s1","l1","j2","c1","f5"],outdoor:["s10","s2","g8","l1","f13","k4"],service:["j11","l1","m17","j2","f1","k1"],generic:["f1","f5","j2","l1","m4","k1"]};
 
@@ -166,6 +166,7 @@ function demo(){const s=blank(T("Demo residence","Демо-резиденция"
  .forEach((d,k)=>{const r=s.rooms.find(x=>x.name===d[0]);const b=bbox(r.pts);const n=++s.seq;const f=(k*37)%60/100+.2,g=(k*53)%60/100+.25;const lib=libOf(d[1]);
   const created=addDays(d[4]);const log=[{t:created+"T09:00:00Z",a:"new"}];if(d[6]>=1)log.push({t:addDays(d[4]+3)+"T10:00:00Z",a:"fixed"});if(d[6]===2)log.push({t:addDays(d[7])+"T11:00:00Z",a:"closed"});
   s.defects.push({id:"d"+n,n,level:r.level,room:r.id,x:Math.round(b.x+b.w*f),y:Math.round(b.y+b.h*g),title:libText(d[1]),lib:d[1],trade:lib[1],who:W[d[2]],pri:d[3],created,due:addDays(d[5]),status:d[6],closed:d[6]===2?addDays(d[7]):null,note:"",photos:[],after:[],marks:{},returned:k%5===0?1:0,log})});
+ if(LANG==="ru"){const RU={"Entrance gallery":"Холл","Living room":"Гостиная","Dining room":"Столовая","Show kitchen":"Кухня-гостиная","Chef's kitchen":"Рабочая кухня","Library":"Библиотека","Powder room":"Гостевой санузел","Stair":"Лестница","Terrace":"Терраса","Bedroom 2":"Спальня 2","Master bedroom":"Главная спальня","Master bath":"Главная ванная","Dressing room":"Гардеробная","Bath 2":"Ванная 2","Family lounge":"Семейная гостиная","Bedroom 3":"Спальня 3","Pool deck":"Бассейн","Spa":"Хаммам","Gym":"Спортзал","Cinema":"Кинозал","Courtyard":"Двор","Plant room":"Техпомещение"};s.rooms.forEach(r=>{r.name=RU[r.name]||r.name})}
  return s}
 function migrate(s){if(!s)return null;
  if(s.v===2){const map={"MEP":"mep","Ceilings":"ceil","Joinery":"join","Stone":"stone","Finishes":"fin","Lighting and AV":"light","FF&E":"ffe","Art":"art","Cleaning":"clean","Owner walk-through":"other"};
