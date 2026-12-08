@@ -1303,7 +1303,7 @@ function photoMask(img,iw,ih){const k=Math.min(1,1800/Math.max(iw,ih));const w=M
 // the project, each level, room and defect is one document, photos and plans are uploaded files ("a:" ids).
 // Everyone invited opens the same artifact and sees the same project. What each person may change is set by the role
 // the owner gives them: site supervision, a contractor (only its own defects) or an observer.
-const APPV="v8.2";
+const APPV="v8.3";
 const SH={avail:false,on:false,ready:false,cdb:null,user:null,assets:null,me:null,owner:false,role:"owner",who:null,acl:{members:{}},
  base:new Map(),hidden:new Set(),unsub:[],renamed:new Map(),busy:false,again:false,warned:0,writeOk:true,sid:null,people:[],names:{},err:null,ord:{}};
 const PKEYS=["name","target","by","who","rlang","dlpMonths","handed","tradeWho"];
@@ -1511,7 +1511,7 @@ const PRI={A:["Urgent","Срочно",3],B:["Important","Важно",7],C:["Mino
 const priName=(p,lang)=>PRI[p]?((lang||LANG)==="ru"?PRI[p][1]:PRI[p][0]):p;
 const DST=lang=>[TR("Open","Открыто",lang||LANG),TR("Fixed, to check","Исправлено, проверить",lang||LANG),TR("Closed","Закрыто",lang||LANG),TR("Not a defect","Не замечание",lang||LANG)];
 const RST=()=>[T("Not checked","Не осмотрена"),T("Has defects","Есть замечания"),T("Checked, all good","Осмотрена, всё хорошо"),T("Accepted","Принята")];
-const DEFAULT_WHO=()=>[T("Main contractor","Генподрядчик"),T("Joinery","Столярка"),T("Stone","Камень"),T("MEP","Инженерия (MEP)"),T("AV and lighting","AV и свет"),T("Furniture supplier","Поставщик мебели")];
+const DEFAULT_WHO=()=>[T("Main contractor","Генподрядчик"),T("Joinery","Столярка"),T("Stone and tiles","Плитка и камень"),T("MEP","Инженерия (MEP)"),T("AV and lighting","AV и свет"),T("Furniture supplier","Поставщик мебели")];
 const FONT="-apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,'Segoe UI',Roboto,system-ui,sans-serif";
 const PDFJS="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
 const $=id=>document.getElementById(id);
@@ -1709,11 +1709,13 @@ function snapHistory(){if(!S||!S.rooms)return;const t=today();const h=S.hist||(S
 
 // ---------- plan: zoom, pan, pinch, magnifier ----------
 const svg=$("svg");
-function applyVB(){const v=cur.vb;if(v){svg.setAttribute("viewBox",`${v.x} ${v.y} ${v.w} ${v.h}`);renderOverlay();if(!applyVB.f)applyVB.f=requestAnimationFrame(()=>{applyVB.f=0;renderMarks()})}}
+function keepOnScreen(){const v=cur.vb;const L=lvl(cur.level);if(!v||!L)return;const{w,h}=size(L);const ox=.35*Math.min(v.w,w),oy=.35*Math.min(v.h,h);
+ v.x=Math.min(Math.max(v.x,ox-v.w),w-ox);v.y=Math.min(Math.max(v.y,oy-v.h),h-oy)}
+function applyVB(){keepOnScreen();const v=cur.vb;if(v){svg.setAttribute("viewBox",`${v.x} ${v.y} ${v.w} ${v.h}`);renderOverlay();if(!applyVB.f)applyVB.f=requestAnimationFrame(()=>{applyVB.f=0;renderMarks()})}}
 function scalePx(){const r=svg.getBoundingClientRect();return r.width&&cur.vb?Math.max(cur.vb.w/r.width,cur.vb.h/r.height):1}
 function toPlan(cx,cy){const p=svg.createSVGPoint();p.x=cx;p.y=cy;const q=p.matrixTransform(svg.getScreenCTM().inverse());return{x:q.x,y:q.y}}
 function toScreen(x,y){const p=svg.createSVGPoint();p.x=x;p.y=y;const q=p.matrixTransform(svg.getScreenCTM());return{x:q.x,y:q.y}}
-function zoomAt(cx,cy,f){const L=lvl(cur.level);const{w,h}=size(L);const p=toPlan(cx,cy);const v=cur.vb;const nw=Math.min(Math.max(v.w*f,Math.max(w,h)/40),Math.max(w,h)*2);f=nw/v.w;cur.vb={x:p.x-(p.x-v.x)*f,y:p.y-(p.y-v.y)*f,w:v.w*f,h:v.h*f};applyVB()}
+function zoomAt(cx,cy,f){const L=lvl(cur.level);const{w,h}=size(L);const p=toPlan(cx,cy);const v=cur.vb;const nw=Math.min(Math.max(v.w*f,Math.max(w,h)/40),Math.max(w,h)*1.6);f=nw/v.w;cur.vb={x:p.x-(p.x-v.x)*f,y:p.y-(p.y-v.y)*f,w:v.w*f,h:v.h*f};applyVB()}
 function zoomCenter(f){const r=svg.getBoundingClientRect();zoomAt(r.left+r.width/2,r.top+r.height/2,f)}
 const P=new Map();let G=null;let lastPtr="mouse";
 const LOUPE_R=62,LOUPE_Z=2.6;
@@ -1745,9 +1747,11 @@ function endPtr(e){if(!P.has(e.pointerId))return;P.delete(e.pointerId);svg.style
  else if(G&&G.t==="tap"&&e.type==="pointerup")onTap(toPlan(e.clientX,e.clientY),true);
  if(G&&G.t==="trace"&&P.size===0)finishTrace();
  if(G&&G.t==="split"&&P.size===0)finishSplit();
- if(P.size===0)G=null;else if(G&&G.t==="pinch")G={t:"done"}}
+ if(P.size===0){if(G&&(G.t==="pinch"||G.t==="done"||G.t==="pan")&&cur.vb){const L=lvl(cur.level);if(L){const{w,h}=size(L);const r=svg.getBoundingClientRect();if(w/cur.vb.w*r.width<r.width*.55&&h/cur.vb.h*r.height<r.height*.55)fit()}}G=null}else if(G&&G.t==="pinch")G={t:"done"}}
 svg.addEventListener("pointerup",endPtr);svg.addEventListener("pointercancel",endPtr);
-svg.addEventListener("wheel",e=>{if(!cur.vb)return;e.preventDefault();zoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*.0015))},{passive:false});
+svg.addEventListener("wheel",e=>{if(!cur.vb)return;e.preventDefault();const dy=e.deltaMode===1?e.deltaY*16:e.deltaY,dx=e.deltaMode===1?e.deltaX*16:e.deltaX;
+ const mouse=!e.ctrlKey&&e.deltaMode!==0||(!e.ctrlKey&&dx===0&&Math.abs(dy)>=50&&Number.isInteger(dy));
+ if(e.ctrlKey||mouse){zoomAt(e.clientX,e.clientY,Math.exp(Math.max(-60,Math.min(60,dy))*(e.ctrlKey?.01:.0025)))}else{const s=scalePx();cur.vb={...cur.vb,x:cur.vb.x+dx*s,y:cur.vb.y+dy*s};applyVB()}},{passive:false});
 // the camera opens from the click that follows the tap, so the phone treats it as the user's own action
 // listened on the whole page: the defect sheet is already open under the finger when the click arrives
 document.addEventListener("click",()=>{if(cur.pendingCam&&Date.now()-cur.pendingCam<900){cur.pendingCam=0;const c=$("camIn");if(c){c.value="";c.click()}}},true);
