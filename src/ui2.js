@@ -2,9 +2,9 @@
 // ---------- defect sheet ----------
 function newDefect(o,opt={}){const L=lvl(o.level);const r=room(o.room);let x=o.x,y=o.y,noloc=false;if(x==null&&r){[x,y]=centroid(r.pts).map(Math.round)}if(x==null&&L){const{w,h}=size(L);x=Math.round(w/2);y=Math.round(h/2);noloc=true}
  const last=live()[live().length-1];const who=o.who||(last?last.who:S.who[0]);
- openDefect({level:o.level,room:o.room,x,y,title:o.title||"",lib:o.lib||null,trade:o.trade||(last?last.trade:"fin"),who,pri:o.pri||"B",due:addDays(PRI[o.pri||"B"][2]),status:0,note:"",photos:[],after:[],marks:{},returned:0,log:[],noloc,check:o.check||null},opt)}
-function openDefect(d,opt={}){if(SH.on&&!can("add")){openDefectRO(d);return}cur.edit=d;cur.snapshot=JSON.parse(JSON.stringify(d));cur.photos=(d.photos||[]).slice();cur.after=(d.after||[]).slice();cur.marks=JSON.parse(JSON.stringify(d.marks||{}));cur.tmp=new Set();cur.dueTouched=!!d.n;cur.priTouched=!!d.n;
- cur.draftD={trade:d.trade,who:d.who,pri:d.pri,status:d.status,lib:d.lib||null};cur.libAll=false;$("toast").classList.remove("on");cur.sheetKind="defect";drawDefect()}
+ return openDefect({level:o.level,room:o.room,x,y,title:o.title||"",lib:o.lib||null,trade:o.trade||(last?last.trade:"fin"),who,pri:o.pri||"B",due:addDays(PRI[o.pri||"B"][2]),status:0,note:"",photos:[],after:[],marks:{},returned:0,log:[],noloc,check:o.check||null},{...opt,photos:o.photos,quick:o.quick})}
+function openDefect(d,opt={}){if(SH.on&&!can("add")){openDefectRO(d);return}cur.edit=d;cur.snapshot=JSON.parse(JSON.stringify(d));cur.photos=(opt.photos||d.photos||[]).slice();cur.quick=d.n?null:{how:null,...(opt.quick||{})};cur.after=(d.after||[]).slice();cur.marks=JSON.parse(JSON.stringify(d.marks||{}));cur.tmp=new Set();cur.dueTouched=!!d.n;cur.priTouched=!!d.n;
+ cur.draftD={trade:d.trade,who:d.who,pri:d.pri,status:d.status,lib:d.lib||null};cur.libAll=false;$("toast").classList.remove("on");cur.sheetKind="defect";const p=drawDefect();for(const id of opt.photos||[])cur.tmp.add(id);return p}
 const isNew=()=>cur.edit&&!cur.edit.n;
 function libChips(){const d=cur.edit;const used=Object.entries(S.libUse||{}).sort((a,b)=>b[1]-a[1]).map(x=>x[0]).filter(libOf);const r=room(d.room);const base=TYPELIB[roomType(r&&r.name)]||TYPELIB.generic;
  const keys=[...new Set([...used.slice(0,3),...base,...used])].slice(0,6);return keys.map(k=>`<button type="button" data-lib="${k}" aria-pressed="${cur.draftD.lib===k}">${esc(libText(k))}</button>`).join("")}
@@ -19,8 +19,9 @@ async function drawDefect(){const d=cur.edit,dd=cur.draftD;const L=lvl(d.level);
  const hasSR=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
  openSheet(`<div class="pnav"><button class="l" id="fCancel">${nw?T("Cancel","Отмена"):T("Close","Закрыть")}</button><b>${nw?T("New defect","Новое замечание"):esc(ref(d))}</b>${nw?`<button class="r" id="fSave">${T("Save","Сохранить")}</button>`:`<button class="r" id="fMore" aria-label="${T("More","Ещё")}">•••</button>`}</div>
  <div class="pbody">
-  ${!nw?`<div class="dhead"><span class="circ s${dd.status}">${dd.status===2?IC.check:dd.status===3?"–":""}</span><div><b>${esc(DST()[dd.status])}</b><span>${esc(where(d))}${d.returned?` · ${T("returned","возвратов")} ×${d.returned}`:""}</span></div></div>`:`<div class="dhead"><div><b>${esc(where(d))}</b><span>${d.noloc?T("No spot on the plan","Без места на плане"):T("Spot marked on the plan","Место отмечено на плане")}</span></div></div>`}
+  ${!nw?`<div class="dhead"><span class="circ s${dd.status}">${dd.status===2?IC.check:dd.status===3?"–":""}</span><div><b>${esc(DST()[dd.status])}</b><span>${esc(where(d))}${d.returned?` · ${T("returned","возвратов")} ×${d.returned}`:""}</span></div></div>`:`<div class="dhead"><div class="grow"><b>${esc(where(d))}</b><span>${whereLine(d)}</span></div>${rs.length?`<button type="button" class="link" id="fWhere">${T("Change","Изменить")}</button>`:""}</div>`}
   <div style="margin-bottom:22px" id="fPhotos">${await photoBlock()}</div>
+  ${!d.title?voiceBlock():""}
   <div class="ghead">${T("What is wrong","Что не так")}</div>
   <div class="group"><div class="cellw"><div class="chips lib" id="fLib">${libChips()}<button type="button" data-lib="*" class="more">${T("All phrases","Все фразы")} ›</button></div></div>
    <div class="cellw ta"><textarea class="plain" id="fTitle" rows="2" placeholder="${T("Or type, or press the microphone on the keyboard","Или напишите, или нажмите микрофон на клавиатуре")}">${esc(d.title)}</textarea><button type="button" class="micb" id="fMic" aria-label="${T("Dictate","Надиктовать")}">${IC.mic}</button></div></div>
@@ -38,7 +39,7 @@ async function drawDefect(){const d=cur.edit,dd=cur.draftD;const L=lvl(d.level);
   ${!nw&&(d.log||[]).length?`<div class="ghead">${T("History","История")}</div><div class="group">${d.log.slice().reverse().map(e=>`<div class="cell"><span class="grow"><span class="t" style="font-size:.94rem">${esc(LOGTXT(e.a))}</span>${e.note?`<span class="s">${esc(e.note)}</span>`:""}</span><span class="v" style="font-size:.82rem">${esc(fmtT(e.t))}</span></div>`).join("")}</div>`:""}
   ${nw?`<button class="btn big" id="fSave2">${T("Save defect","Сохранить замечание")}</button>`:`<div class="group"><button class="cell act" id="fShare">${IC.share}<span class="grow">${T("Send this defect as a picture","Отправить замечание картинкой")}</span></button>${d.level&&!d.noloc?`<button class="cell act" id="fShow"><span class="grow">${T("Show on the plan","Показать на плане")}</span></button>`:""}<button class="cell act" id="fSame"><span class="grow">${T("New defect at the same spot","Новое замечание в этом же месте")}</span></button><button class="cell danger" id="fDel"><span class="grow">${T("Delete defect","Удалить замечание")}</span></button></div>
    <p class="gfoot" style="margin-top:-18px">${T("Added","Создано")} ${fmtY(d.created)}${d.closed?` · ${T("closed","закрыто")} ${fmtY(d.closed)}`:""} · ${T("changes are saved when you close","изменения сохраняются при закрытии")}</p>`}
- </div>`);bindDefect();if(!hasSR)$("fMic").classList.add("kb")}
+ </div>`);bindDefect();if(!hasSR&&!AI.d)$("fMic").classList.add("kb");if($("fVoice"))$("fVoice").onclick=()=>listen(false);if($("fWhere"))$("fWhere").onclick=()=>{const r=$("fRoom");r.scrollIntoView({block:"center",behavior:"smooth"});setTimeout(()=>{r.focus();try{r.showPicker()}catch(e){}},350)}}
 function applyLib(k){const l=libOf(k);if(!l)return;const d=cur.edit,dd=cur.draftD;const t=$("fTitle");const prevLib=dd.lib;
  if(!t.value.trim()||(prevLib&&(t.value===libText(prevLib,"en")||t.value===libText(prevLib,"ru"))))t.value=libText(k);dd.lib=k;dd.trade=l[1];$("fTrade").value=l[1];
  const w=S.tradeWho&&S.tradeWho[l[1]];if(w&&S.who.includes(w)&&isNew()){dd.who=w;$("fWho").querySelectorAll("button[data-v]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===w))}
@@ -84,7 +85,7 @@ async function commitDefect(quiet){const d=cur.edit,dd=cur.draftD;if(!d||!$("fTi
  for(const id of drop)if(!keep.has(id))await delBlob(id);cur.tmp=new Set();
  d.photos=cur.photos.slice();d.after=cur.after.slice();d.marks=marks;
  if(d.n&&dd.status!==was)setStatus(d,dd.status);
- const r=room(d.room);if(r&&!inPoly(d.x,d.y,r.pts)){const c=centroid(r.pts);d.x=Math.round(c[0]);d.y=Math.round(c[1])}
+ const r=room(d.room);if(r&&!inPoly(d.x,d.y,r.pts))Object.assign(d,spotIn(r));
  if(!d.n){d.n=++S.seq;d.id="d"+d.n;d.created=today();delete d.noloc;d.log=[{t:nowISO(),a:"new"}];S.defects.push(d);if(d.lib)S.libUse[d.lib]=(S.libUse[d.lib]||0)+1;S.tradeWho[d.trade]=d.who}
  cur.snapshot=JSON.parse(JSON.stringify(d));save();return true}
 async function saveDefect(fromClose,stay){const d=cur.edit;const wasNew=!d.n;const prev=JSON.stringify(cur.snapshot);const ok=await commitDefect(fromClose&&!wasNew);const changed=JSON.stringify(d)!==prev;if(!ok){if(fromClose&&!wasNew){closeSheet();cur.edit=null}return}
@@ -96,18 +97,9 @@ function trashDefect(d){S.defects=S.defects.filter(x=>x!==d);d.deleted=nowISO();
  toast(T(`${ref(d)} deleted`,`${ref(d)} удалено`),{undo:()=>{S.trash=S.trash.filter(x=>x!==d);delete d.deleted;S.defects.push(d);save();refresh()}})}
 $("sheet").addEventListener("click",e=>{if(e.target===$("sheet")&&Date.now()-openSheet.t>600)sheetBack()});
 // the camera opened straight from the plan tap
-$("camIn").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f||!cur.edit)return;busy(true,T("Adding photo","Добавляю фото"),"",.5);try{const id=uid("p");await putBlob(id,await shrink(f));cur.tmp.add(id);cur.photos.push(id)}catch(x){toast(T("Could not read the photo","Не удалось прочитать фото"))}busy(false);if(cur.sheetKind==="defect")await refreshPhotos()});
+$("camIn").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f||!cur.edit)return;busy(true,T("Adding photo","Добавляю фото"),"",.5);try{const id=uid("p");await putBlob(id,await shrink(f));cur.tmp.add(id);cur.photos.push(id)}catch(x){toast(T("Could not read the photo","Не удалось прочитать фото"))}busy(false);if(cur.sheetKind==="defect"){await refreshPhotos();if(isNew()&&cur.quick&&!$("fTitle").value&&!AI.d)listen(true)}});
 async function viewPhoto(id){const u=await blobURL(id);if(!u)return;$("viewer").innerHTML=`<img src="${u}" alt=""><button type="button" aria-label="${T("Close","Закрыть")}">✕</button>`;$("viewer").hidden=false;$("viewer").onclick=()=>{$("viewer").hidden=true;$("viewer").innerHTML=""}}
 
-// ---------- dictation ----------
-let rec=null;
-function dictate(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const t=$("fTitle");
- if(!SR){t.focus();toast(T("Press the microphone key on the keyboard and speak","Нажмите микрофон на клавиатуре и говорите"),3500);return}
- if(rec){try{rec.stop()}catch(e){}return}
- try{rec=new SR();rec.lang=LANG==="ru"?"ru-RU":"en-US";rec.interimResults=true;rec.continuous=false;const base=t.value?t.value.trim()+" ":"";$("fMic").classList.add("on");
-  rec.onresult=e=>{let s="";for(let i=0;i<e.results.length;i++)s+=e.results[i][0].transcript;t.value=base+s.charAt(0).toUpperCase()+s.slice(1)};
-  rec.onerror=()=>{toast(T("Dictation is not available, use the keyboard microphone","Диктовка недоступна, используйте микрофон на клавиатуре"),3500)};
-  rec.onend=()=>{rec=null;const b=$("fMic");if(b)b.classList.remove("on");smartParse()};rec.start()}catch(e){rec=null;t.focus();toast(T("Press the microphone key on the keyboard","Нажмите микрофон на клавиатуре"),3000)}}
 // simple words set urgency and trade
 function smartParse(){const t=($("fTitle")||{}).value||"";const s=t.toLowerCase();const dd=cur.draftD;if(!dd)return;
  if(/срочн|urgent|протеч|течёт|течет|leak|опасн|danger|не работает кондиц|ac not/.test(s)&&!cur.priTouched){dd.pri="A";$("fPri").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v==="A"));if(!cur.dueTouched)$("fDue").value=addDays(3)}

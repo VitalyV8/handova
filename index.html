@@ -219,6 +219,16 @@ button.drow:active{background:var(--press)}
 .micb svg{width:22px;height:22px}
 .micb.on{background:var(--red);color:#fff;animation:pulse 1.1s infinite}
 @keyframes pulse{50%{opacity:.55}}
+.voice{display:flex;align-items:center;gap:16px;width:100%;margin:-8px 0 22px;padding:16px 18px;border-radius:16px;background:var(--blue);color:#fff;text-align:left}
+.voice>svg{flex:none;width:34px;height:34px}
+.voice b{display:block;font-size:1.15rem;font-weight:600}
+.voice span span{display:block;font-size:.88rem;opacity:.85;margin-top:2px}
+.voice.on{background:var(--red)}.voice.on>svg{animation:pulse 1.1s infinite}
+.voice.think{background:var(--fill);color:var(--label,inherit)}
+.voice .spin{flex:none;width:30px;height:30px;margin:0;border-color:rgba(127,127,127,.3);border-top-color:currentColor}
+.dhead .grow{flex:1;min-width:0}
+.link{flex:none;color:var(--blue);font-size:1rem;padding:8px 4px}
+.tip.said{margin:-14px 4px 22px}.tip.said button{color:var(--blue);font-size:inherit;padding:2px 0}
 .cell.chk{align-items:center}
 .yn{display:flex;gap:6px;flex:none}
 .yn button{min-width:58px;min-height:38px;border-radius:19px;background:var(--fill);font-weight:600;font-size:.9rem;padding:0 12px}
@@ -1351,7 +1361,7 @@ function photoMask(img,iw,ih){const k=Math.min(1,1800/Math.max(iw,ih));const w=M
 // the project, each level, room and defect is one document, photos and plans are uploaded files ("a:" ids).
 // Everyone invited opens the same artifact and sees the same project. What each person may change is set by the role
 // the owner gives them: site supervision, a contractor (only its own defects) or an observer.
-const APPV="v8.7";
+const APPV="v8.8";
 const SH={avail:false,on:false,ready:false,cdb:null,user:null,assets:null,me:null,owner:false,role:"owner",who:null,acl:{members:{}},
  base:new Map(),hidden:new Set(),unsub:[],renamed:new Map(),busy:false,again:false,warned:0,writeOk:true,sid:null,people:[],names:{},err:null,ord:{}};
 const PKEYS=["name","target","by","who","rlang","dlpMonths","handed","tradeWho"];
@@ -1446,12 +1456,12 @@ function shRoleCss(){let st=$("roleCss");if(!st){st=document.createElement("styl
  const hide=s=>css+=s.join(",")+"{display:none!important}";
  if(SH.on)hide(["#bClear","#bDemo","#bFile","#wDemo","#wRest","label.upl:has(#bFile)",".banner:has(#bkNow)"]);
  if(!can("edit"))hide(['[data-c="addcand"]','[data-c="refind"]','#card .warnbox .mini','#fWho .more','#whoAdd','#replyIn','label:has(#replyIn)','[data-import]','label.upl:has([data-import])','.infobox:has([data-c="refind"])']);
- if(!can("add"))hide(['[data-c="add"]','[data-c="new"]','[data-c="canddef"]','[data-c="noloc"]','[data-c="insp"]','[data-c="hand"]','[data-c="recheck"]','[data-c="more"]','#dAdd','#fab','.fab']);
+ if(!can("add"))hide(['[data-c="quick"]','[data-c="add"]','[data-c="new"]','[data-c="canddef"]','[data-c="noloc"]','[data-c="insp"]','[data-c="hand"]','[data-c="recheck"]','[data-c="more"]','#dAdd','#fab','.fab']);
  if(!can("fix"))hide(['.drow .circ input[data-s]']);
  st.textContent=css;document.body.dataset.role=r}
 // actions a role may not take never start, whatever button leads to them
 document.addEventListener("click",e=>{if(!SH.on)return;const b=e.target.closest("[data-c],#dAdd,#whoAdd,[data-who],[data-lv]");if(!b)return;const k=b.dataset.c||b.id||(b.dataset.who!=null?"who":"lv");
- const edit=["addcand","refind","rok","rmerge","rsplit","rnot","whoAdd","who","lv"],add=["add","new","canddef","noloc","insp","hand","recheck","rcok","rcno","more","dAdd"];
+ const edit=["addcand","refind","rok","rmerge","rsplit","rnot","whoAdd","who","lv"],add=["add","new","quick","canddef","noloc","insp","hand","recheck","rcok","rcno","more","dAdd"];
  if(edit.includes(k)&&!can("edit")||add.includes(k)&&!can("add")){e.preventDefault();e.stopImmediatePropagation();toast(T("Your role does not allow this","Ваша роль этого не позволяет"),2200)}},true);
 document.addEventListener("change",e=>{if(!SH.on)return;const t=e.target;if(t.matches&&t.matches(".drow .circ input[data-s]")&&!can("fix")){e.preventDefault();e.stopImmediatePropagation();t.checked=!t.checked}},true);
 // ---------- start: is there a shared project in this artifact? ----------
@@ -1464,7 +1474,7 @@ async function shJoin(p){SH.on=true;SH.sid=p.sid;SH.role=SH.owner?"owner":"pendi
  if(S.shareId!==p.sid){
   // this device holds another project: it is kept aside, not mixed in
   if(S.levels.length||S.defects.length){try{await idb("kv","readwrite",s=>s.put(JSON.parse(JSON.stringify(S)),"stash"))}catch(e){}}
-  const keep={sun:S.sun,autoCam:S.autoCam,tint:S.tint,lang:S.lang};S=Object.assign(blank(p.name),keep,{who:[],shareId:p.sid});SH.base=new Map();cur.level=null;cur.room=null}
+  const keep={sun:S.sun,autoCam:S.autoCam,tint:S.tint,lang:S.lang,aiText:S.aiText};S=Object.assign(blank(p.name),keep,{who:[],shareId:p.sid});SH.base=new Map();cur.level=null;cur.room=null}
  else{try{const v=await idb("kv","readonly",s=>s.get("sync"));if(v&&v.sid===p.sid)SH.base=new Map(v.base)}catch(e){}}
  // the roles known from the last visit, until the fresh ones arrive
  if(SH.base.has("acl"))applyLocal("acl",JSON.parse(SH.base.get("acl")));
@@ -2363,7 +2373,7 @@ function renderCard(){const c=$("card");const L=lvl(cur.level);if(!L)return;cons
  else if(r&&r.level===L.id){const st=rstate(r);const ds=roomDefects(r.id).sort((a,b)=>a.status-b.status||a.n-b.n);const a=areaM2(r);const od=ds.filter(openD).length;
   h=`<button class="x" data-c="close" aria-label="${T("Close","Закрыть")}">✕</button><h2 style="padding-right:36px">${esc(r.name)}</h2><div class="sub">${esc(levelShort(L))}${a!=null?` · ${fmtA(a)} m²`:""} · ${statusDot(st)}</div>
   ${r.check?`<div class="warnbox"><b>${T("Check this room's borders","Проверьте границы комнаты")}</b><span>${WHY()[r.check]||""}${r.exp&&a!=null?` · ${T("drawing","на чертеже")} ${fmtA(r.exp)} m²`:""}</span><div class="mini"><button data-c="rok">${T("Correct","Верно")}</button><button data-c="rmerge">${T("Join","Объединить")}</button><button data-c="rsplit">${T("Split","Разделить")}</button><button data-c="rnot">${T("Not a room","Не комната")}</button></div></div>`:""}
-  <div class="acts"><button class="btn red" data-c="add">${IC.plus}${T("Defect","Замечание")}</button><button class="btn tint" data-c="insp">${IC.clip}${T("Inspect","Осмотр")}</button></div>
+  <div class="acts"><label class="btn red upl" data-c="quick">${IC.cam}${T("Defect","Замечание")}<input type="file" accept="image/*" capture="environment" data-quick="${r.id}"></label><button class="btn tint" data-c="insp">${IC.clip}${T("Inspect","Осмотр")}</button></div>
   <div class="list">${ds.map(defRow).join("")}
    ${!r.accepted&&!od?`<button class="cell" data-c="hand">${dot("#34c759")}<span class="grow"><span class="t">${T("Hand over the room","Сдать комнату")}</span><span class="s">${T("Signed certificate in PDF","Акт с подписями в PDF")}</span></span>${chev}</button>`:""}
    ${r.accepted&&r.handover?`<button class="cell" data-c="cert">${dot("#248a3d")}<span class="grow"><span class="t">${T("Handover certificate","Акт приёмки")}</span><span class="s">${fmtY(r.handover.date)}</span></span>${chev}</button>`:""}
@@ -2371,7 +2381,7 @@ function renderCard(){const c=$("card");const L=lvl(cur.level);if(!L)return;cons
  else{const rs=levelRooms(L.id);const od=live().filter(d=>d.level===L.id&&openD(d)).length;const fx=live().filter(d=>d.level===L.id&&d.status===1).length;const fl=rs.filter(x=>x.check).length;
   h=`<h2>${esc(lvName(L))}</h2><div class="sub">${rs.length} ${T(rs.length===1?"room":"rooms",plural(rs.length,"комната","комнаты","комнат"))} · ${od?`<span style="color:var(--red)">${od} ${T("open","открыто")}</span>`:T("no open defects","открытых замечаний нет")} · ${pct(rs)}% ${T("ready","готово")}</div>
   ${staleLevel(L)?`<div class="infobox"><b>${T("Room borders can be found more precisely","Границы комнат можно найти точнее")}</b><span>${L.src?T("The plan reader got better. Takes about ten seconds, defects stay where they are.","Приложение стало лучше читать чертёж. Займёт секунд десять, замечания останутся на месте."):T("The plan reader got better. Upload this plan's PDF once more, defects stay where they are.","Приложение стало лучше читать чертёж. Загрузите PDF этого этажа ещё раз, замечания останутся на месте.")}</span>${L.src?`<button class="btn" data-c="refind">${T("Find the rooms again","Найти комнаты заново")}</button>`:`<label class="btn upl">${IC.file}${T("Upload the PDF again","Загрузить PDF ещё раз")}<input type="file" accept="application/pdf,.pdf,image/*" data-relevel="${L.id}"></label>`}</div>`:""}
-  <div class="acts"><button class="btn red big" data-c="new">${IC.plus}${T("New defect","Новое замечание")}</button></div>
+  <div class="acts"><label class="btn red big upl" data-c="quick">${IC.cam}${T("Photo of a defect","Снять замечание")}<input type="file" accept="image/*" capture="environment" data-quick=""></label></div><button class="under" data-c="new">${T("or mark a spot on the plan first","или сначала отметить точку на плане")}</button>
   <div class="list">${fx?`<button class="cell" data-c="recheck">${dot("#ff9500")}<span class="grow"><span class="t">${T("Check fixes","Проверить исправления")}</span><span class="s">${T("Walk the fixed items and accept or return them","Пройдите по исправленным и примите или верните")}</span></span><span class="v">${fx}</span>${chev}</button>`:""}
    <button class="cell" data-c="rooms"><span class="grow">${T("Rooms","Комнаты")}${fl?` <span class="tagw">${fl} ${T("to check","проверить")}</span>`:""}</span><span class="v">${rs.length}</span>${chev}</button></div>`}
  c.innerHTML=h;if(cur.mode==="recheck")fillRecheckPhotos()}
@@ -2410,8 +2420,9 @@ $("card").addEventListener("click",async e=>{const o=e.target.closest("[data-ope
  if(k==="rmerge"){setMode("merge",r.id);return}
  if(k==="rsplit"){setMode("split",r.id);zoomTo(r.pts);return}
  if(k==="rnot"){deleteRoom(r);return}
- if(k==="more"){const v=await actions(r.name,"",[{t:r.accepted?T("Accepted: undo","Принята: отменить"):r.checked?T("Checked: undo","Осмотрена: отменить"):T("Checked, all good","Осмотрена, всё хорошо"),v:"chk"},{t:T("Room sheet PDF","Лист комнаты PDF"),v:"sheet"},{t:T("Rename","Переименовать"),v:"rn"},{t:T("Join with a neighbour","Объединить с соседней"),v:"mg"},{t:T("Split in two","Разделить на две"),v:"sp"},{t:T("Find the walls again","Найти стены заново"),v:"rs"},{t:T("Draw the shape with a finger","Обвести пальцем"),v:"tr"},{t:T("Delete room","Удалить комнату"),v:"del",d:1}].filter(x=>can("edit")||x.v==="chk"||x.v==="sheet"));
+ if(k==="more"){const v=await actions(r.name,"",[{t:r.accepted?T("Accepted: undo","Принята: отменить"):r.checked?T("Checked: undo","Осмотрена: отменить"):T("Checked, all good","Осмотрена, всё хорошо"),v:"chk"},{t:T("Defect at a spot on the plan","Замечание в точке плана"),v:"place"},{t:T("Room sheet PDF","Лист комнаты PDF"),v:"sheet"},{t:T("Rename","Переименовать"),v:"rn"},{t:T("Join with a neighbour","Объединить с соседней"),v:"mg"},{t:T("Split in two","Разделить на две"),v:"sp"},{t:T("Find the walls again","Найти стены заново"),v:"rs"},{t:T("Draw the shape with a finger","Обвести пальцем"),v:"tr"},{t:T("Delete room","Удалить комнату"),v:"del",d:1}].filter(x=>can("edit")||x.v==="chk"||x.v==="sheet"));
   if(v==="chk"){if(r.accepted||r.checked){r.accepted=false;r.checked=false}else r.checked=true;save();renderCard();renderMarks();renderLevels();chrome();if(r.checked&&roomDefects(r.id).some(openD))toast(T("Turns green when all its defects are closed","Станет зелёной, когда закроют все замечания"),3200)}
+  if(v==="place")setMode("place");
   if(v==="sheet")prepare(T("Preparing the room sheet","Готовлю лист комнаты"),p=>roomPdf(r,p));
   if(v==="rn"){const n=await askText(T("Room name","Название комнаты"),r.name,labelsIn(lvl(r.level),r.pts).map(l=>l.t));if(n){r.name=n;r.named=1;save();renderCard();renderMarks()}}
   if(v==="mg")setMode("merge",r.id);
@@ -2439,9 +2450,9 @@ function openRooms(){const L=lvl(cur.level);const rs=levelRooms(L.id).slice().so
 // ---------- defect sheet ----------
 function newDefect(o,opt={}){const L=lvl(o.level);const r=room(o.room);let x=o.x,y=o.y,noloc=false;if(x==null&&r){[x,y]=centroid(r.pts).map(Math.round)}if(x==null&&L){const{w,h}=size(L);x=Math.round(w/2);y=Math.round(h/2);noloc=true}
  const last=live()[live().length-1];const who=o.who||(last?last.who:S.who[0]);
- openDefect({level:o.level,room:o.room,x,y,title:o.title||"",lib:o.lib||null,trade:o.trade||(last?last.trade:"fin"),who,pri:o.pri||"B",due:addDays(PRI[o.pri||"B"][2]),status:0,note:"",photos:[],after:[],marks:{},returned:0,log:[],noloc,check:o.check||null},opt)}
-function openDefect(d,opt={}){if(SH.on&&!can("add")){openDefectRO(d);return}cur.edit=d;cur.snapshot=JSON.parse(JSON.stringify(d));cur.photos=(d.photos||[]).slice();cur.after=(d.after||[]).slice();cur.marks=JSON.parse(JSON.stringify(d.marks||{}));cur.tmp=new Set();cur.dueTouched=!!d.n;cur.priTouched=!!d.n;
- cur.draftD={trade:d.trade,who:d.who,pri:d.pri,status:d.status,lib:d.lib||null};cur.libAll=false;$("toast").classList.remove("on");cur.sheetKind="defect";drawDefect()}
+ return openDefect({level:o.level,room:o.room,x,y,title:o.title||"",lib:o.lib||null,trade:o.trade||(last?last.trade:"fin"),who,pri:o.pri||"B",due:addDays(PRI[o.pri||"B"][2]),status:0,note:"",photos:[],after:[],marks:{},returned:0,log:[],noloc,check:o.check||null},{...opt,photos:o.photos,quick:o.quick})}
+function openDefect(d,opt={}){if(SH.on&&!can("add")){openDefectRO(d);return}cur.edit=d;cur.snapshot=JSON.parse(JSON.stringify(d));cur.photos=(opt.photos||d.photos||[]).slice();cur.quick=d.n?null:{how:null,...(opt.quick||{})};cur.after=(d.after||[]).slice();cur.marks=JSON.parse(JSON.stringify(d.marks||{}));cur.tmp=new Set();cur.dueTouched=!!d.n;cur.priTouched=!!d.n;
+ cur.draftD={trade:d.trade,who:d.who,pri:d.pri,status:d.status,lib:d.lib||null};cur.libAll=false;$("toast").classList.remove("on");cur.sheetKind="defect";const p=drawDefect();for(const id of opt.photos||[])cur.tmp.add(id);return p}
 const isNew=()=>cur.edit&&!cur.edit.n;
 function libChips(){const d=cur.edit;const used=Object.entries(S.libUse||{}).sort((a,b)=>b[1]-a[1]).map(x=>x[0]).filter(libOf);const r=room(d.room);const base=TYPELIB[roomType(r&&r.name)]||TYPELIB.generic;
  const keys=[...new Set([...used.slice(0,3),...base,...used])].slice(0,6);return keys.map(k=>`<button type="button" data-lib="${k}" aria-pressed="${cur.draftD.lib===k}">${esc(libText(k))}</button>`).join("")}
@@ -2456,8 +2467,9 @@ async function drawDefect(){const d=cur.edit,dd=cur.draftD;const L=lvl(d.level);
  const hasSR=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
  openSheet(`<div class="pnav"><button class="l" id="fCancel">${nw?T("Cancel","Отмена"):T("Close","Закрыть")}</button><b>${nw?T("New defect","Новое замечание"):esc(ref(d))}</b>${nw?`<button class="r" id="fSave">${T("Save","Сохранить")}</button>`:`<button class="r" id="fMore" aria-label="${T("More","Ещё")}">•••</button>`}</div>
  <div class="pbody">
-  ${!nw?`<div class="dhead"><span class="circ s${dd.status}">${dd.status===2?IC.check:dd.status===3?"–":""}</span><div><b>${esc(DST()[dd.status])}</b><span>${esc(where(d))}${d.returned?` · ${T("returned","возвратов")} ×${d.returned}`:""}</span></div></div>`:`<div class="dhead"><div><b>${esc(where(d))}</b><span>${d.noloc?T("No spot on the plan","Без места на плане"):T("Spot marked on the plan","Место отмечено на плане")}</span></div></div>`}
+  ${!nw?`<div class="dhead"><span class="circ s${dd.status}">${dd.status===2?IC.check:dd.status===3?"–":""}</span><div><b>${esc(DST()[dd.status])}</b><span>${esc(where(d))}${d.returned?` · ${T("returned","возвратов")} ×${d.returned}`:""}</span></div></div>`:`<div class="dhead"><div class="grow"><b>${esc(where(d))}</b><span>${whereLine(d)}</span></div>${rs.length?`<button type="button" class="link" id="fWhere">${T("Change","Изменить")}</button>`:""}</div>`}
   <div style="margin-bottom:22px" id="fPhotos">${await photoBlock()}</div>
+  ${!d.title?voiceBlock():""}
   <div class="ghead">${T("What is wrong","Что не так")}</div>
   <div class="group"><div class="cellw"><div class="chips lib" id="fLib">${libChips()}<button type="button" data-lib="*" class="more">${T("All phrases","Все фразы")} ›</button></div></div>
    <div class="cellw ta"><textarea class="plain" id="fTitle" rows="2" placeholder="${T("Or type, or press the microphone on the keyboard","Или напишите, или нажмите микрофон на клавиатуре")}">${esc(d.title)}</textarea><button type="button" class="micb" id="fMic" aria-label="${T("Dictate","Надиктовать")}">${IC.mic}</button></div></div>
@@ -2475,7 +2487,7 @@ async function drawDefect(){const d=cur.edit,dd=cur.draftD;const L=lvl(d.level);
   ${!nw&&(d.log||[]).length?`<div class="ghead">${T("History","История")}</div><div class="group">${d.log.slice().reverse().map(e=>`<div class="cell"><span class="grow"><span class="t" style="font-size:.94rem">${esc(LOGTXT(e.a))}</span>${e.note?`<span class="s">${esc(e.note)}</span>`:""}</span><span class="v" style="font-size:.82rem">${esc(fmtT(e.t))}</span></div>`).join("")}</div>`:""}
   ${nw?`<button class="btn big" id="fSave2">${T("Save defect","Сохранить замечание")}</button>`:`<div class="group"><button class="cell act" id="fShare">${IC.share}<span class="grow">${T("Send this defect as a picture","Отправить замечание картинкой")}</span></button>${d.level&&!d.noloc?`<button class="cell act" id="fShow"><span class="grow">${T("Show on the plan","Показать на плане")}</span></button>`:""}<button class="cell act" id="fSame"><span class="grow">${T("New defect at the same spot","Новое замечание в этом же месте")}</span></button><button class="cell danger" id="fDel"><span class="grow">${T("Delete defect","Удалить замечание")}</span></button></div>
    <p class="gfoot" style="margin-top:-18px">${T("Added","Создано")} ${fmtY(d.created)}${d.closed?` · ${T("closed","закрыто")} ${fmtY(d.closed)}`:""} · ${T("changes are saved when you close","изменения сохраняются при закрытии")}</p>`}
- </div>`);bindDefect();if(!hasSR)$("fMic").classList.add("kb")}
+ </div>`);bindDefect();if(!hasSR&&!AI.d)$("fMic").classList.add("kb");if($("fVoice"))$("fVoice").onclick=()=>listen(false);if($("fWhere"))$("fWhere").onclick=()=>{const r=$("fRoom");r.scrollIntoView({block:"center",behavior:"smooth"});setTimeout(()=>{r.focus();try{r.showPicker()}catch(e){}},350)}}
 function applyLib(k){const l=libOf(k);if(!l)return;const d=cur.edit,dd=cur.draftD;const t=$("fTitle");const prevLib=dd.lib;
  if(!t.value.trim()||(prevLib&&(t.value===libText(prevLib,"en")||t.value===libText(prevLib,"ru"))))t.value=libText(k);dd.lib=k;dd.trade=l[1];$("fTrade").value=l[1];
  const w=S.tradeWho&&S.tradeWho[l[1]];if(w&&S.who.includes(w)&&isNew()){dd.who=w;$("fWho").querySelectorAll("button[data-v]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===w))}
@@ -2521,7 +2533,7 @@ async function commitDefect(quiet){const d=cur.edit,dd=cur.draftD;if(!d||!$("fTi
  for(const id of drop)if(!keep.has(id))await delBlob(id);cur.tmp=new Set();
  d.photos=cur.photos.slice();d.after=cur.after.slice();d.marks=marks;
  if(d.n&&dd.status!==was)setStatus(d,dd.status);
- const r=room(d.room);if(r&&!inPoly(d.x,d.y,r.pts)){const c=centroid(r.pts);d.x=Math.round(c[0]);d.y=Math.round(c[1])}
+ const r=room(d.room);if(r&&!inPoly(d.x,d.y,r.pts))Object.assign(d,spotIn(r));
  if(!d.n){d.n=++S.seq;d.id="d"+d.n;d.created=today();delete d.noloc;d.log=[{t:nowISO(),a:"new"}];S.defects.push(d);if(d.lib)S.libUse[d.lib]=(S.libUse[d.lib]||0)+1;S.tradeWho[d.trade]=d.who}
  cur.snapshot=JSON.parse(JSON.stringify(d));save();return true}
 async function saveDefect(fromClose,stay){const d=cur.edit;const wasNew=!d.n;const prev=JSON.stringify(cur.snapshot);const ok=await commitDefect(fromClose&&!wasNew);const changed=JSON.stringify(d)!==prev;if(!ok){if(fromClose&&!wasNew){closeSheet();cur.edit=null}return}
@@ -2533,18 +2545,9 @@ function trashDefect(d){S.defects=S.defects.filter(x=>x!==d);d.deleted=nowISO();
  toast(T(`${ref(d)} deleted`,`${ref(d)} удалено`),{undo:()=>{S.trash=S.trash.filter(x=>x!==d);delete d.deleted;S.defects.push(d);save();refresh()}})}
 $("sheet").addEventListener("click",e=>{if(e.target===$("sheet")&&Date.now()-openSheet.t>600)sheetBack()});
 // the camera opened straight from the plan tap
-$("camIn").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f||!cur.edit)return;busy(true,T("Adding photo","Добавляю фото"),"",.5);try{const id=uid("p");await putBlob(id,await shrink(f));cur.tmp.add(id);cur.photos.push(id)}catch(x){toast(T("Could not read the photo","Не удалось прочитать фото"))}busy(false);if(cur.sheetKind==="defect")await refreshPhotos()});
+$("camIn").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f||!cur.edit)return;busy(true,T("Adding photo","Добавляю фото"),"",.5);try{const id=uid("p");await putBlob(id,await shrink(f));cur.tmp.add(id);cur.photos.push(id)}catch(x){toast(T("Could not read the photo","Не удалось прочитать фото"))}busy(false);if(cur.sheetKind==="defect"){await refreshPhotos();if(isNew()&&cur.quick&&!$("fTitle").value&&!AI.d)listen(true)}});
 async function viewPhoto(id){const u=await blobURL(id);if(!u)return;$("viewer").innerHTML=`<img src="${u}" alt=""><button type="button" aria-label="${T("Close","Закрыть")}">✕</button>`;$("viewer").hidden=false;$("viewer").onclick=()=>{$("viewer").hidden=true;$("viewer").innerHTML=""}}
 
-// ---------- dictation ----------
-let rec=null;
-function dictate(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const t=$("fTitle");
- if(!SR){t.focus();toast(T("Press the microphone key on the keyboard and speak","Нажмите микрофон на клавиатуре и говорите"),3500);return}
- if(rec){try{rec.stop()}catch(e){}return}
- try{rec=new SR();rec.lang=LANG==="ru"?"ru-RU":"en-US";rec.interimResults=true;rec.continuous=false;const base=t.value?t.value.trim()+" ":"";$("fMic").classList.add("on");
-  rec.onresult=e=>{let s="";for(let i=0;i<e.results.length;i++)s+=e.results[i][0].transcript;t.value=base+s.charAt(0).toUpperCase()+s.slice(1)};
-  rec.onerror=()=>{toast(T("Dictation is not available, use the keyboard microphone","Диктовка недоступна, используйте микрофон на клавиатуре"),3500)};
-  rec.onend=()=>{rec=null;const b=$("fMic");if(b)b.classList.remove("on");smartParse()};rec.start()}catch(e){rec=null;t.focus();toast(T("Press the microphone key on the keyboard","Нажмите микрофон на клавиатуре"),3000)}}
 // simple words set urgency and trade
 function smartParse(){const t=($("fTitle")||{}).value||"";const s=t.toLowerCase();const dd=cur.draftD;if(!dd)return;
  if(/срочн|urgent|протеч|течёт|течет|leak|опасн|danger|не работает кондиц|ac not/.test(s)&&!cur.priTouched){dd.pri="A";$("fPri").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v==="A"));if(!cur.dueTouched)$("fDue").value=addDays(3)}
@@ -2614,6 +2617,156 @@ function openHandover(r){const ex=roomDefects(r.id).filter(openD);cur.sheetKind=
    r.handover={date:today(),nameA:$("hA").value.trim(),nameB:$("hB").value.trim(),company:$("hC").value,sigA:sa,sigB:sb,open:ex.map(d=>d.id)};r.accepted=true;r.checked=true;if(!S.by&&r.handover.nameA)S.by=r.handover.nameA;save();closeSheet();renderCard();renderMarks();renderLevels();chrome();
    prepare(T("Preparing the certificate","Готовлю акт"),()=>certPdf(r))}}}
 
+// ---------- quick defect: a photo, then a few spoken words ----------
+// The words are cleaned into short site language and the defect is put in the room that was named,
+// or else in the room being walked. In Claude the wording is done by Claude, elsewhere by simple rules.
+const AI={s:null,d:null,tried:false};
+async function aiInit(){if(AI.tried)return;AI.tried=true;[AI.s,AI.d]=await Promise.all([capUse("sample"),capUse("dictation")])}
+setTimeout(aiInit,800);
+const aiOn=()=>!!AI.s&&S.aiText!==false;
+
+// words of a text, lower case, ё as е
+const words=s=>(s||"").toLowerCase().replace(/ё/g,"е").match(/[a-zа-я0-9]+/g)||[];
+const stem=w=>/^\d+$/.test(w)?w:w.length>5?w.slice(0,w.length>7?6:5):w;
+// Russian room words and the English ones drawings use
+const RWORD=[["спальн","bed"],["ванн","bath"],["сануз","bath|wc|toilet"],["туалет","wc|toilet|powder"],["душ","shower"],["кухн","kitchen"],["гостин","living|lounge|majlis"],["столов","dining"],["кабинет","office|study"],["библиот","library"],["гардероб","dress|wardrobe|closet"],["прачеч","laundry"],["постироч","laundry"],["кладов","stor"],["коридор","corridor"],["холл","hall|lobby"],["прихож","entr|foyer"],["тамбур","vestibule"],["лестниц","stair"],["лифт","lift"],["балкон","balcon"],["террас","terrace"],["бассейн","pool"],["мастер","master"],["гостев","guest"],["детск","kid|child|son|daughter"],["няни","nanny"],["водител","driver"],["персонал","staff|maid"],["техпом","plant|tech"],["кинозал","cinema"],["спортзал","gym"],["игров","play"]];
+const PREP=new Set(["в","во","на","у","около","возле","рядом","с","со"]);
+// the room named in the words: {r, used: indexes of the words that named it}
+const NUMW={"один":"1","первый":"1","первом":"1","первой":"1","два":"2","второй":"2","втором":"2","три":"3","третий":"3","третьей":"3","третьем":"3","четыре":"4","четвертый":"4","четвертой":"4","четвертом":"4","пять":"5","пятый":"5","пятой":"5","пятом":"5"};
+function roomFromWords(text,prefer){const ws=words(text).map(w=>NUMW[w]||w);if(!ws.length||!S.rooms.length)return null;let best=null,second=-1e9;
+ for(const r of S.rooms){const name=(r.name||"").toLowerCase().replace(/ё/g,"е");const nw=words(name);if(!nw.length)continue;const used=new Set();let hit=0,num=0;
+  ws.forEach((w,i)=>{if(w.length<3&&!/^\d+$/.test(w))return;const s=stem(w);
+   if(/^\d+$/.test(w)){if(nw.includes(w)){used.add(i);num++}return}
+   if(nw.some(n=>n.length>=3&&(n.startsWith(s)||s.startsWith(stem(n))))){used.add(i);hit++;return}
+   const m=RWORD.find(([ru])=>w.startsWith(ru));if(m&&new RegExp(m[1]).test(name)){used.add(i);hit++}});
+  if(!hit)continue;// a number alone is not a room
+  const nameNum=nw.find(n=>/^\d+$/.test(n));if(nameNum&&!num&&ws.some(w=>/^\d+$/.test(w)))continue;
+  const sc=hit*2+num*3-(nameNum&&!num?1:0)+(r.level===cur.level?.5:0)+(r.id===(prefer||cur.room)?.4:0)-nw.length*.05;
+  // the preposition before the room's words goes with them
+  const first=Math.min(...used);if(first>0&&PREP.has(ws[first-1]))used.add(first-1);
+  if(!best||sc>best.sc){second=best?best.sc:second;best={r,used,sc}}else if(sc>second)second=sc}
+ // two rooms that fit the words equally well ("в санузле" with two of them): better none than the wrong one
+ return best&&best.sc-second>=.35?best:null}
+// the text without the words that named the room ("в мастер спальне")
+function dropRoomWords(text,used){if(!used||!used.size)return text;const parts=text.split(/(\s+)/);let wi=-1;const keep=[];
+ for(const p of parts){if(/^\s+$/.test(p)||!p){keep.push(p);continue}const n=words(p).length;let u=false;for(let j=1;j<=n;j++)if(used.has(wi+j))u=true;wi+=n;keep.push(u?"":p)}
+ let s=keep.join("").replace(/\s+/g," ");
+ // a preposition left hanging before the removed words, at the start or the end
+ s=s.replace(/(^|[\s,])(?:в|во|на|у)\s*([,.]|$)/gi,"$1$2").replace(/^\s*(?:в|во|на|у)\s+(?=[,.]|$)/i,"");return s.trim()}
+
+// spoken filler out, a few site words in
+const FILLER=["ну","вот","короче","типа","значит","слушай","смотри","блин","походу","собственно","кстати","эээ","ээ","э","э-э","э-э-э","мм","м-м","эм","ммм","ага","так-то","тут","здесь","вон","просто","вообще","please","um","uh","like"];
+const FILLER2=["как бы","это самое","в общем","в общем-то","так сказать","то есть","вот здесь","вот тут","вон там","как видишь","видишь ли","you know"];
+const SITE=[[/дырк[аиуе]?/,"отверстие"],[/дырочк[аиуе]?/,"отверстие"],[/царапк[аиуе]?/,"царапина"],[/лампочк[аиуе]?/,"светильник"],[/не горит/,"не работает"],[/кривая/,"неровная"],[/кривой/,"неровный"],[/кривое/,"неровное"],[/криво/,"неровно"],[/косо/,"с перекосом"],[/болтается/,"шатается"],[/покоцан[аоы]?/,"повреждено"],[/заляпан[аоы]?/,"загрязнено"],[/грязно/,"загрязнение"],[/мазня/,"неаккуратная покраска"],[/щелка/,"щель"],[/капает/,"протечка"],[/подтекает/,"протечка"],[/бежит вода/,"протечка"]];
+const B="(^|[^a-zа-яё0-9-])",E="(?=$|[^a-zа-яё0-9-])";
+function tidyText(raw){let s=" "+(raw||"").replace(/\s+/g," ")+" ";
+ for(const f of FILLER2)s=s.replace(new RegExp(B+f+E,"gi"),"$1");
+ for(const f of FILLER)s=s.replace(new RegExp(B+f+E,"gi"),"$1");
+ for(const[re,t]of SITE)s=s.replace(new RegExp(B+re.source+E,"gi"),"$1"+t);
+ s=s.replace(/\s+([,.!?])/g,"$1").replace(/([,.!?])\1+/g,"$1").replace(/(^|\s)[,.]+/g,"$1").replace(/\s+/g," ").trim().replace(/^[,.\-–\s]+|[,\-–\s]+$/g,"").replace(/\.$/,"");
+ return s?s.charAt(0).toUpperCase()+s.slice(1):""}
+// the phrase from the library that says the same thing, if the words say little more than it
+function libFor(text){const ws=words(text).filter(w=>w.length>=4).map(stem);if(!ws.length)return null;let best=null;
+ for(const l of LIB){const lw=words(l[4]+" "+l[3]).filter(w=>w.length>=4).map(stem);const hit=ws.filter(w=>lw.some(x=>x.startsWith(w)||w.startsWith(x))).length;
+  if(hit&&(!best||hit>best.hit||hit===best.hit&&lw.length<best.n))best={k:l[0],hit,n:lw.length,all:hit===ws.length}}
+ return best&&best.hit>=Math.min(2,ws.length)?best:null}
+
+// a spot inside the room, a little apart from the defects already there
+function spotIn(r){const c=centroid(r.pts);const k=roomDefects(r.id).length;const step=Math.sqrt(polyArea(r.pts))/9;
+ for(let t=k;t>=0;t--){const a=t*2.4,d=step*Math.sqrt(t);const x=Math.round(c[0]+Math.cos(a)*d),y=Math.round(c[1]+Math.sin(a)*d);if(inPoly(x,y,r.pts))return{x,y}}
+ // an L-shaped room: its middle can be outside, take the inside point nearest to it
+ let b=null;const xs=r.pts.map(p=>p[0]),ys=r.pts.map(p=>p[1]);const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+ for(let i=1;i<12;i++)for(let j=1;j<12;j++){const x=x0+(x1-x0)*i/12,y=y0+(y1-y0)*j/12;if(inPoly(x,y,r.pts)){const dd=(x-c[0])**2+(y-c[1])**2;if(!b||dd<b.d)b={x:Math.round(x),y:Math.round(y),d:dd}}}
+ return b?{x:b.x,y:b.y}:{x:Math.round(c[0]),y:Math.round(c[1])}}
+// where a quick defect goes before anything is said: the room open on the plan, or the room of the last defect of the last 20 minutes
+function quickSpot(){let L=lvl(cur.level)||S.levels[0]||null;let r=null,how=null;const sel=room(cur.room);
+ if(sel&&(!L||sel.level===L.id)&&cur.view==="plan"){r=sel;how="sel"}
+ else{const t0=Date.now()-20*60e3;const last=S.defects.filter(d=>d.room&&room(d.room)&&d.log&&d.log[0]&&Date.parse(d.log[0].t)>t0).sort((a,b)=>b.n-a.n)[0];if(last){r=room(last.room);how="walk"}}
+ if(r)L=lvl(r.level);return{level:L?L.id:null,room:r?r.id:null,...(r?spotIn(r):{}),how}}
+
+async function quickPhoto(f){if(!f)return;if(SH.on&&!can("add"))return;let id;busy(true,T("Adding photo","Добавляю фото"),"",.5);
+ try{id=uid("p");await putBlob(id,await shrink(f))}catch(x){busy(false);toast(T("Could not read the photo","Не удалось прочитать фото"));return}busy(false);
+ const at=quickSpot();await newDefect({level:at.level,room:at.room,x:at.x,y:at.y,photos:[id],quick:{how:at.how}});
+ // Chrome lets the microphone start right away, Safari and Claude want a tap on the big button
+ if(!AI.d)listen(true)}
+document.addEventListener("change",e=>{const i=e.target.closest&&e.target.closest("input[data-quick]");if(!i)return;const f=i.files[0];i.value="";if(cur.view==="plan"&&i.dataset.quick&&cur.room!==i.dataset.quick)cur.room=i.dataset.quick;quickPhoto(f)});
+
+// the big button under the photo of a new defect
+function voiceBlock(){const q=cur.quick;if(!q||!isNew())return"";const st=q.st||"idle";if(st==="done")return"";
+ const t=st==="on"?[T("Listening…","Слушаю…"),T("Tap when you are done","Нажмите, когда закончите")]:st==="think"?[T("Writing it up…","Формулирую…"),T("A second","Секунду")]:[T("Say what is wrong","Скажите, что не так"),T("Tap and speak. The text is written for you, the room is found by its name","Нажмите и говорите. Текст запишется сам, комната найдётся по названию")];
+ return`<button type="button" class="voice${st==="on"?" on":""}${st==="think"?" think":""}" id="fVoice">${st==="think"?'<span class="spin"></span>':IC.mic}<span><b>${t[0]}</b><span>${t[1]}</span></span></button>`}
+function setVoice(st){if(cur.quick)cur.quick.st=st;const v=$("fVoice");if(!v)return;const h=voiceBlock();if(!h){v.remove();return}v.outerHTML=h;$("fVoice").onclick=()=>listen(false)}
+function whereLine(d){const q=cur.quick;if(d.noloc||!d.room)return T("No spot on the plan","Без места на плане");
+ if(q&&q.how==="voice")return T("Room found by its name","Комната найдена по названию");if(q&&q.how==="photo")return T("Room found from the photo","Комната определена по фото");
+ if(q&&q.how==="walk")return T("Same room as the last defect","Та же комната, что у прошлого замечания");if(q&&q.how==="sel")return T("Room open on the plan","Комната, открытая на плане");return T("Spot marked on the plan","Место отмечено на плане")}
+
+// ---------- listening: Claude's dictation, the browser's, or the keyboard microphone ----------
+let rec=null;
+function listen(auto){const t=$("fTitle");if(!t)return;
+ if(rec){rec.stop();return}
+ const base=t.value.trim();const put=s=>{const v=$("fTitle");if(v)v.value=(base?base+" ":"")+(s?s.charAt(0).toUpperCase()+s.slice(1):"")};
+ const on=()=>{const m=$("fMic");if(m)m.classList.add("on");setVoice("on")};
+ const off=said=>{rec=null;const m=$("fMic");if(m)m.classList.remove("on");if(said&&said.trim())afterSpeech(base,said.trim());else setVoice("idle")};
+ if(AI.d){const d=AI.d;let fin="",part="",done=false;
+  const end=()=>{if(done)return;done=true;AI.h=null;off((fin+" "+part).trim())};
+  // the handlers are set once, they pass to the listening that is going on now
+  if(!AI.hooked){AI.hooked=true;d.onPartial(e=>AI.h&&AI.h.p(e.text||""));d.onFinal(e=>AI.h&&AI.h.f(e.text||""));d.onState(e=>{if(e.state==="idle"&&AI.h)AI.h.end()})}
+  AI.h={p:x=>{part=x;put((fin+" "+part).trim())},f:x=>{fin=(fin+" "+x).trim();part="";put(fin)},end};
+  rec={stop:async()=>{try{await d.stop()}catch(e){}end()}};
+  d.start().then(on,e=>{rec=null;AI.h=null;setVoice("idle");if(!auto)toast(e&&e.code==="not_granted"?T("The microphone is off for this app","Микрофон для приложения выключен"):T("Dictation did not start, tap again","Диктовка не включилась, нажмите ещё раз"),3000)});return}
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){if(!auto){t.focus();toast(T("Press the microphone key on the keyboard and speak","Нажмите микрофон на клавиатуре и говорите"),3500)}return}
+ try{const r=new SR();r.lang=LANG==="ru"?"ru-RU":"en-US";r.interimResults=true;r.continuous=false;let said="",bad=false;
+  r.onresult=e=>{let s="";for(let i=0;i<e.results.length;i++)s+=e.results[i][0].transcript;said=s;put(s)};
+  r.onerror=e=>{bad=true;if(!auto)toast(T("Dictation is not available, use the keyboard microphone","Диктовка недоступна, используйте микрофон на клавиатуре"),3500)};
+  r.onend=()=>off(bad&&!said?"":said);rec={stop:()=>{try{r.stop()}catch(e){}}};r.start();on()}
+ catch(e){rec=null;setVoice("idle");if(!auto){t.focus();toast(T("Press the microphone key on the keyboard","Нажмите микрофон на клавиатуре"),3000)}}}
+function dictate(){listen(false)}
+
+// ---------- after the words: room, clean text, then Claude's wording ----------
+async function afterSpeech(base,said){const d=cur.edit;if(!d)return;const t=$("fTitle");if(!t)return;let text=said;
+ if(isNew()){const m=roomFromWords(said,d.room);if(m){text=dropRoomWords(said,m.used);if(m.r.id!==d.room||d.noloc){await moveTo(m.r,"voice")}else if(cur.quick)cur.quick.how="voice"}}
+ const clean=tidyText(text);const lb=libFor(clean);let title=clean;
+ if(lb&&lb.all&&words(libText(lb.k)).length<=words(clean).length+1){title=libText(lb.k)}
+ const v=$("fTitle");if(!v)return;v.value=base?base+" "+title.charAt(0).toLowerCase()+title.slice(1):title;
+ if(lb)applyLib(lb.k);smartParse();
+ if(cur.quick)cur.quick.raw=said;
+ if(!aiOn()){setVoice("done");drawAiNote();return}
+ setVoice("think");const ask=v.value;const r=await aiWrite(ask,said);const v2=$("fTitle");
+ if(cur.edit!==d||!v2){return}
+ if(r&&v2.value===ask){if(r.title)v2.value=r.title;if(cur.quick)cur.quick.ai=r.title||null;
+  if(r.trade&&TRADES.some(x=>x[0]===r.trade)){cur.draftD.trade=r.trade;$("fTrade").value=r.trade}
+  if(/^[ABC]$/.test(r.pri||"")&&!cur.priTouched){cur.draftD.pri=r.pri;$("fPri").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===r.pri));if(!cur.dueTouched)$("fDue").value=addDays(PRI[r.pri][2])}
+  // the photo shows a kind of room that is only once on this level, and the room was only guessed
+  if(isNew()&&r.type&&cur.quick&&cur.quick.how!=="voice"){const L=lvl(d.level);const cur_=room(d.room);if(L&&(!cur_||roomType(cur_.name)!==r.type)){const c=levelRooms(L.id).filter(x=>roomType(x.name)===r.type);if(c.length===1)await moveTo(c[0],"photo")}}}
+ setVoice("done");drawAiNote()}
+async function moveTo(r,how){const d=cur.edit;keepForm();const keepT=$("fTitle")?$("fTitle").value:d.title;d.level=r.level;d.room=r.id;Object.assign(d,spotIn(r));d.noloc=false;if(cur.quick)cur.quick.how=how;
+ const st=cur.quick?cur.quick.st:null;await drawDefect();const t=$("fTitle");if(t)t.value=keepT;if(st)setVoice(st)}
+// a line under the text: what was said, and a way back to it
+function drawAiNote(){const q=cur.quick,t=$("fTitle");const old=$("fSaid");if(old)old.remove();if(!q||!q.raw||!t)return;const cell=t.closest(".group");if(!cell)return;
+ const p=document.createElement("p");p.className="tip said";p.id="fSaid";const s=document.createElement("span");s.textContent=`${q.ai?T("Written up by Claude","Сформулировал Claude"):T("Cleaned up","Записано без лишних слов")}. ${T("You said","Вы сказали")}: «${q.raw}» `;
+ const b=document.createElement("button");b.type="button";b.textContent=T("Use as said","Вернуть как сказано");b.onclick=()=>{const v=$("fTitle");if(v)v.value=q.raw.charAt(0).toUpperCase()+q.raw.slice(1);p.remove()};
+ p.append(s,b);cell.after(p)}
+
+const AITYPES=["bath","kitchen","dress","bed","living","circ","outdoor","service"];
+async function aiWrite(text,said){const d=cur.edit;const L=lvl(d.level);const ru=LANG==="ru";
+ const ask=(ru?`Ты инженер технического надзора на приёмке отделки. Прораб сфотографировал дефект и сказал о нём несколько слов. Запиши замечание для подрядчика.
+Правила для title: по-русски, языком строительного замечания, 3-12 слов, без воды, без вводных слов, без обращений, без слов «надо», «пожалуйста». Начни с сути дефекта, потом где именно (стена, угол, у окна), размер или количество, если сказаны. Название комнаты не пиши. Ничего не выдумывай: только то, что сказано или явно видно на фото.`:`You are a site inspector at a fit-out handover. The foreman photographed a defect and said a few words about it. Write the defect for the contractor.
+Rules for title: English, snag-list language, 3-12 words, no filler, no "please" or "need to". Start with the defect, then exactly where (wall, corner, by the window), size or count if said. Do not name the room. Invent nothing: only what was said or is plainly visible.`)+`
+${ru?"Слова прораба":"Foreman's words"}: "${said.replace(/"/g,"'")}"
+${ru?"После простой правки":"After a simple clean-up"}: "${text.replace(/"/g,"'")}"
+trade: ${TRADES.map(t=>t[0]+" = "+t[2]).join("; ")}
+pri: A = ${ru?"срочно (протечка, опасность, не работает дверь, свет, кондиционер, вода)":"urgent (leak, danger, door, light, AC or water not working)"}; B = ${ru?"обычное":"normal"}; C = ${ru?"косметика":"cosmetic"}
+type: ${ru?"тип помещения на фото, только если он виден однозначно, иначе null":"the kind of room on the photo, only if it is plain to see, else null"}: ${AITYPES.join(", ")}
+${ru?"Ответь только JSON":"Answer with JSON only"}: {"title":"...","trade":"...","pri":"A|B|C","type":null}`;
+ const opts={modelTier:"quick"};
+ try{if(cur.photos[0]&&AI.s.limits){const lim=await AI.s.limits().catch(()=>null);if(lim&&lim.images){const b=await getBlob(cur.photos[0]);if(b)opts.images=[await shrink(b,1024,.7)]}}}catch(e){}
+ const ctl=new AbortController();opts.signal=ctl.signal;const tm=setTimeout(()=>ctl.abort(),15000);
+ try{const r=await AI.s.json(ask,opts);clearTimeout(tm);if(!r||typeof r!=="object")return null;
+  const title=typeof r.title==="string"?r.title.replace(/\s+/g," ").trim().replace(/\.$/,"").slice(0,140):"";
+  return{title:title?title.charAt(0).toUpperCase()+title.slice(1):"",trade:r.trade,pri:r.pri,type:AITYPES.includes(r.type)?r.type:null}}
+ catch(e){clearTimeout(tm);if(e&&e.code==="not_granted")AI.s=null;return null}}
+
 
 // ---------- defects tab ----------
 async function renderDefects(){const all=live();const f=cur.dfilter,q=cur.dq.trim().toLowerCase();
@@ -2625,7 +2778,7 @@ async function renderDefects(){const all=live();const f=cur.dfilter,q=cur.dq.tri
  const img=Object.fromEntries(await Promise.all(ds.map(async d=>[d.id,d.photos[0]?await thumbURL(d.photos[0]):null])));
  const row=d=>`<div class="drow"><label class="circ s${d.status}" aria-label="${T("Change status","Сменить статус")}"><input type="checkbox" switch class="hap" data-s="${d.id}" tabindex="-1">${d.status===2?IC.check:d.status===3?"–":""}</label><button class="grow" data-open="${d.id}" style="text-align:left"><span class="t">${esc(d.title)}</span><span class="s">${esc(ref(d))} · ${esc(where(d))}</span><span class="s ${late(d)?"late":""}">${d.status===3?T("Not a defect","Не замечание"):d.status===2?T("Closed ","Закрыто ")+fmt(d.closed):d.status===1?T("Fixed, your check","Исправлено, ваша проверка"):(late(d)?T("Late, was due ","Просрочено, срок был ")+fmt(d.due):T("Fix by ","Исправить до ")+fmt(d.due))}${d.pri==="A"&&d.status<2?` · <span style="color:var(--red)">${priName("A")}</span>`:""}${d.returned?` · ↺${d.returned}`:""}</span></button>${img[d.id]?`<img src="${img[d.id]}" alt="" data-open="${d.id}">`:""}</div>`;
  const nb=needBackup();
- $("defects").innerHTML=`<div class="wrap"><div class="navrow"><label class="navbtn upl" aria-label="${T("Import a contractor reply","Загрузить ответ подрядчика")}">${IC.inbox}<input type="file" accept="application/json,.json" id="replyIn"></label><button class="navbtn" id="dAdd" aria-label="${T("New defect","Новое замечание")}">${IC.plus}</button></div>
+ $("defects").innerHTML=`<div class="wrap"><div class="navrow"><label class="navbtn upl" aria-label="${T("Import a contractor reply","Загрузить ответ подрядчика")}">${IC.inbox}<input type="file" accept="application/json,.json" id="replyIn"></label><label class="navbtn upl" id="dAdd" aria-label="${T("New defect","Новое замечание")}">${IC.plus}<input type="file" accept="image/*" capture="environment" data-quick=""></label></div>
  <h1 class="lt">${T("Defects","Замечания")}</h1>
  ${nb?`<div class="banner"><div>${IC.shield}<span><b>${T("Save a backup","Сохраните копию")}</b>${T("Photos and plans live only on this phone","Фото и планы хранятся только на этом телефоне")}</span></div><button class="btn small" id="bkNow">${T("Save","Сохранить")}</button></div>`:""}
  <div class="search">${IC.search}<input id="dq" placeholder="${T("Search","Поиск")}" value="${esc(cur.dq)}"></div>
@@ -2637,7 +2790,6 @@ async function renderDefects(){const all=live();const f=cur.dfilter,q=cur.dq.tri
  $("dseg").onclick=e=>{const b=e.target.closest("[data-f]");if(b){cur.dfilter=b.dataset.f;renderDefects()}};
  if($("dwho"))$("dwho").onclick=e=>{const b=e.target.closest("[data-w]");if(b){cur.dwho=b.dataset.w;renderDefects()}};
  $("dq").oninput=e=>{cur.dq=e.target.value;clearTimeout(renderDefects.t);renderDefects.t=setTimeout(async()=>{await renderDefects();const i=$("dq");i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)};
- $("dAdd").onclick=()=>{const L=lvl(cur.level);if(L){location.hash="#plan";setTimeout(()=>setMode("place"),60)}else newDefect({level:null,room:null})};
  $("replyIn").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(f)await importReply(f)};
  if($("bkNow"))$("bkNow").onclick=backup;
  $("defects").onchange=async e=>{const s=e.target.closest("[data-s]");if(!s)return;const d=S.defects.find(x=>x.id===s.dataset.s);
@@ -2699,7 +2851,7 @@ async function renderProject(){if(SH.on&&role()!=="owner"){await renderProjectRO
   ${dl?`<div class="cell"><span class="grow">${T("Ends","Заканчивается")}</span><span class="v">${fmtY(dl.end)} · ${dl.left>=0?nDays(dl.left):T("ended","закончился")}</span></div>`:""}<button class="cell act" id="sIcs">${IC.cal}<span class="grow">${dl?T("Add DLP reminders to the calendar","Напоминания о гарантии в календарь"):T("Add the handover date to the calendar","Дату сдачи в календарь")}</span></button></div>
  <p class="gfoot">${T("In Dubai the developer is liable for one year for installations and ten years for structure (Law No. 6 of 2019, Article 40). For fit-out the contract decides, often 12 to 24 months.","В Дубае застройщик отвечает год за инженерные системы и десять лет за конструкции (Закон № 6 от 2019 года, статья 40). Для отделки срок задаёт договор, обычно 12–24 месяца.")}</p>
  <div class="ghead">${T("Working in the field","Работа на объекте")}</div>
- <div class="group"><label class="cell"><span class="grow">${T("Open the camera after tapping the plan","Открывать камеру после касания плана")}</span><input type="checkbox" switch id="sCam"${S.autoCam?" checked":""}></label><label class="cell"><span class="grow">${T("Sunlight mode: stronger contrast","Режим солнца: контрастнее")}</span><input type="checkbox" switch id="sSun"${S.sun?" checked":""}></label><label class="cell"><span class="grow">${T("Room colours on the plan","Цвета готовности на плане")}</span><input type="checkbox" switch id="sTint"${S.tint?" checked":""}></label></div>
+ <div class="group"><label class="cell"><span class="grow">${T("Open the camera after tapping the plan","Открывать камеру после касания плана")}</span><input type="checkbox" switch id="sCam"${S.autoCam?" checked":""}></label><label class="cell"><span class="grow">${T("Sunlight mode: stronger contrast","Режим солнца: контрастнее")}</span><input type="checkbox" switch id="sSun"${S.sun?" checked":""}></label><label class="cell"><span class="grow">${T("Room colours on the plan","Цвета готовности на плане")}</span><input type="checkbox" switch id="sTint"${S.tint?" checked":""}></label>${AI.s?`<label class="cell"><span class="grow">${T("Claude writes up spoken defects","Claude формулирует надиктованное")}</span><input type="checkbox" switch id="sAi"${S.aiText!==false?" checked":""}></label>`:""}</div>
  <div class="ghead">${T("Language","Язык")}</div>
  <div class="group"><div class="cell"><span class="grow">${T("App","Приложение")}</span><div class="seg sm" id="lang"><button data-v="ru" aria-pressed="${LANG==="ru"}">RU</button><button data-v="en" aria-pressed="${LANG==="en"}">EN</button></div></div><div class="cell"><span class="grow">${T("Reports for contractors","Отчёты для подрядчиков")}</span><div class="seg sm" id="rlang"><button data-v="ru" aria-pressed="${RL()==="ru"}">RU</button><button data-v="en" aria-pressed="${RL()==="en"}">EN</button></div></div></div>
  <div class="ghead">${T("Your data","Ваши данные")}</div>
@@ -2713,7 +2865,7 @@ async function renderProject(){if(SH.on&&role()!=="owner"){await renderProjectRO
  bindShare();
  const saveField=()=>{S.name=$("sName").value.trim()||S.name;S.target=$("sTarget").value||S.target;S.by=$("sBy").value.trim();S.handed=$("sHanded").value||null;S.dlpMonths=+$("sDlp").value||12;save();chrome()};
  ["sName","sTarget","sBy","sHanded","sDlp"].forEach(id=>$(id).onchange=()=>{saveField();if(id==="sHanded"||id==="sDlp")renderProject()});
- $("sCam").onchange=e=>{S.autoCam=e.target.checked;save()};$("sSun").onchange=e=>{S.sun=e.target.checked;save();chrome()};$("sTint").onchange=e=>{S.tint=e.target.checked;save();chrome()};
+ $("sCam").onchange=e=>{S.autoCam=e.target.checked;save()};$("sSun").onchange=e=>{S.sun=e.target.checked;save();chrome()};$("sTint").onchange=e=>{S.tint=e.target.checked;save();chrome()};if($("sAi"))$("sAi").onchange=e=>{S.aiText=e.target.checked;save()};
  $("sIcs").onclick=()=>readyShare(icsFile(),T("Calendar file is ready","Файл календаря готов"),T("Open it to add the reminders","Откройте его, чтобы добавить напоминания"));
  $("lang").onclick=e=>{const b=e.target.closest("[data-v]");if(!b)return;LANG=b.dataset.v;try{localStorage.setItem("ht-lang",LANG)}catch(x){}S.lang=LANG;save();route()};
  $("rlang").onclick=e=>{const b=e.target.closest("[data-v]");if(!b)return;S.rlang=b.dataset.v;save();renderProject()};
@@ -2767,7 +2919,7 @@ addEventListener("resize",()=>{if(cur.view==="plan"&&cur.vb)applyVB()});
 document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if(!$("viewer").hidden){$("viewer").click();return}if($("alert").classList.contains("on"))$("aB").querySelector("button").click();else if($("as").classList.contains("on"))$("as").click();else if($("sheet").classList.contains("on"))sheetBack();else if(cur.mode)setMode(null);else if(cur.room||cur.cand)selectRoom(null)});
 document.addEventListener("change",async e=>{const t=e.target;if(t.dataset&&t.dataset.import){const fs=[...t.files];t.value="";await importFiles(fs)}});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&S){clearTimeout(saveT);const copy=JSON.parse(JSON.stringify(S));if(db)idb("kv","readwrite",s=>s.put(copy,"state")).catch(()=>{})}});
-const dbg={};window.__ht={regionAt:(L,x,y)=>regionAt(L,x,y),put:(i,b)=>putBlob(i,b),get:i=>getBlob(i),maskImg(){const B=dbg.B;if(!B)return null;const c=document.createElement("canvas");c.width=B.W;c.height=B.H;const x=c.getContext("2d");const im=x.createImageData(B.W,B.H);const pal=[];for(let i=0;i<500;i++){const h=(i*67)%360;const f=(n,k=(n+h/30)%12)=>.5-.45*Math.max(-1,Math.min(k-3,9-k,1));pal.push([f(0)*255,f(8)*255,f(4)*255])}
+const dbg={};window.__ht={ev:s=>eval(s),regionAt:(L,x,y)=>regionAt(L,x,y),put:(i,b)=>putBlob(i,b),get:i=>getBlob(i),maskImg(){const B=dbg.B;if(!B)return null;const c=document.createElement("canvas");c.width=B.W;c.height=B.H;const x=c.getContext("2d");const im=x.createImageData(B.W,B.H);const pal=[];for(let i=0;i<500;i++){const h=(i*67)%360;const f=(n,k=(n+h/30)%12)=>.5-.45*Math.max(-1,Math.min(k-3,9-k,1));pal.push([f(0)*255,f(8)*255,f(4)*255])}
   for(let i=0;i<B.W*B.H;i++){let r=255,g=255,b=255;if(B.m[i]){r=g=b=0}else if(dbg.out&&dbg.out[i]){r=g=b=200}else if(dbg.reg&&dbg.reg[i]>0){[r,g,b]=pal[dbg.reg[i]%500]}im.data[i*4]=r;im.data[i*4+1]=g;im.data[i*4+2]=b;im.data[i*4+3]=255}x.putImageData(im,0,0);return c.toDataURL("image/png")},get S(){return S},get cur(){return cur},dbg,select:id=>{cur.mode=null;cur.room=id;cur.cand=null;renderCard();renderMarks();if(id)zoomTo(room(id).pts)},save:()=>{save();clearTimeout(saveT);if(db)return idb("kv","readwrite",st=>st.put(JSON.parse(JSON.stringify(S)),"state"))},
  async img(id){const L=lvl(id||cur.level);const b=await getBlob(L.plan.img);return await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)})},
  async dump(id){const L=lvl(id||cur.level);const u=await blobURL(L.plan.img);const img=await loadImg(u);const k=Math.min(1,2400/L.plan.w);const c=document.createElement("canvas");c.width=L.plan.w*k;c.height=L.plan.h*k;const x=c.getContext("2d");x.drawImage(img,0,0,c.width,c.height);

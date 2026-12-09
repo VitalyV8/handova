@@ -219,6 +219,16 @@ button.drow:active{background:var(--press)}
 .micb svg{width:22px;height:22px}
 .micb.on{background:var(--red);color:#fff;animation:pulse 1.1s infinite}
 @keyframes pulse{50%{opacity:.55}}
+.voice{display:flex;align-items:center;gap:16px;width:100%;margin:-8px 0 22px;padding:16px 18px;border-radius:16px;background:var(--blue);color:#fff;text-align:left}
+.voice>svg{flex:none;width:34px;height:34px}
+.voice b{display:block;font-size:1.15rem;font-weight:600}
+.voice span span{display:block;font-size:.88rem;opacity:.85;margin-top:2px}
+.voice.on{background:var(--red)}.voice.on>svg{animation:pulse 1.1s infinite}
+.voice.think{background:var(--fill);color:var(--label,inherit)}
+.voice .spin{flex:none;width:30px;height:30px;margin:0;border-color:rgba(127,127,127,.3);border-top-color:currentColor}
+.dhead .grow{flex:1;min-width:0}
+.link{flex:none;color:var(--blue);font-size:1rem;padding:8px 4px}
+.tip.said{margin:-14px 4px 22px}.tip.said button{color:var(--blue);font-size:inherit;padding:2px 0}
 .cell.chk{align-items:center}
 .yn{display:flex;gap:6px;flex:none}
 .yn button{min-width:58px;min-height:38px;border-radius:19px;background:var(--fill);font-weight:600;font-size:.9rem;padding:0 12px}

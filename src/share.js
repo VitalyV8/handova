@@ -3,7 +3,7 @@
 // the project, each level, room and defect is one document, photos and plans are uploaded files ("a:" ids).
 // Everyone invited opens the same artifact and sees the same project. What each person may change is set by the role
 // the owner gives them: site supervision, a contractor (only its own defects) or an observer.
-const APPV="v8.7";
+const APPV="v8.8";
 const SH={avail:false,on:false,ready:false,cdb:null,user:null,assets:null,me:null,owner:false,role:"owner",who:null,acl:{members:{}},
  base:new Map(),hidden:new Set(),unsub:[],renamed:new Map(),busy:false,again:false,warned:0,writeOk:true,sid:null,people:[],names:{},err:null,ord:{}};
 const PKEYS=["name","target","by","who","rlang","dlpMonths","handed","tradeWho"];
@@ -98,12 +98,12 @@ function shRoleCss(){let st=$("roleCss");if(!st){st=document.createElement("styl
  const hide=s=>css+=s.join(",")+"{display:none!important}";
  if(SH.on)hide(["#bClear","#bDemo","#bFile","#wDemo","#wRest","label.upl:has(#bFile)",".banner:has(#bkNow)"]);
  if(!can("edit"))hide(['[data-c="addcand"]','[data-c="refind"]','#card .warnbox .mini','#fWho .more','#whoAdd','#replyIn','label:has(#replyIn)','[data-import]','label.upl:has([data-import])','.infobox:has([data-c="refind"])']);
- if(!can("add"))hide(['[data-c="add"]','[data-c="new"]','[data-c="canddef"]','[data-c="noloc"]','[data-c="insp"]','[data-c="hand"]','[data-c="recheck"]','[data-c="more"]','#dAdd','#fab','.fab']);
+ if(!can("add"))hide(['[data-c="quick"]','[data-c="add"]','[data-c="new"]','[data-c="canddef"]','[data-c="noloc"]','[data-c="insp"]','[data-c="hand"]','[data-c="recheck"]','[data-c="more"]','#dAdd','#fab','.fab']);
  if(!can("fix"))hide(['.drow .circ input[data-s]']);
  st.textContent=css;document.body.dataset.role=r}
 // actions a role may not take never start, whatever button leads to them
 document.addEventListener("click",e=>{if(!SH.on)return;const b=e.target.closest("[data-c],#dAdd,#whoAdd,[data-who],[data-lv]");if(!b)return;const k=b.dataset.c||b.id||(b.dataset.who!=null?"who":"lv");
- const edit=["addcand","refind","rok","rmerge","rsplit","rnot","whoAdd","who","lv"],add=["add","new","canddef","noloc","insp","hand","recheck","rcok","rcno","more","dAdd"];
+ const edit=["addcand","refind","rok","rmerge","rsplit","rnot","whoAdd","who","lv"],add=["add","new","quick","canddef","noloc","insp","hand","recheck","rcok","rcno","more","dAdd"];
  if(edit.includes(k)&&!can("edit")||add.includes(k)&&!can("add")){e.preventDefault();e.stopImmediatePropagation();toast(T("Your role does not allow this","Ваша роль этого не позволяет"),2200)}},true);
 document.addEventListener("change",e=>{if(!SH.on)return;const t=e.target;if(t.matches&&t.matches(".drow .circ input[data-s]")&&!can("fix")){e.preventDefault();e.stopImmediatePropagation();t.checked=!t.checked}},true);
 // ---------- start: is there a shared project in this artifact? ----------
@@ -116,7 +116,7 @@ async function shJoin(p){SH.on=true;SH.sid=p.sid;SH.role=SH.owner?"owner":"pendi
  if(S.shareId!==p.sid){
   // this device holds another project: it is kept aside, not mixed in
   if(S.levels.length||S.defects.length){try{await idb("kv","readwrite",s=>s.put(JSON.parse(JSON.stringify(S)),"stash"))}catch(e){}}
-  const keep={sun:S.sun,autoCam:S.autoCam,tint:S.tint,lang:S.lang};S=Object.assign(blank(p.name),keep,{who:[],shareId:p.sid});SH.base=new Map();cur.level=null;cur.room=null}
+  const keep={sun:S.sun,autoCam:S.autoCam,tint:S.tint,lang:S.lang,aiText:S.aiText};S=Object.assign(blank(p.name),keep,{who:[],shareId:p.sid});SH.base=new Map();cur.level=null;cur.room=null}
  else{try{const v=await idb("kv","readonly",s=>s.get("sync"));if(v&&v.sid===p.sid)SH.base=new Map(v.base)}catch(e){}}
  // the roles known from the last visit, until the fresh ones arrive
  if(SH.base.has("acl"))applyLocal("acl",JSON.parse(SH.base.get("acl")));
