@@ -205,8 +205,13 @@ function organize(G,seeds,reg){const{m,W,H,mmPx,D,out,dm}=G;const N=W*H;const pa
  // a small closed space with no name, reached only through a door from an unnamed space (a WC off a hall): a room of its own.
  // Its name is a guess, so it is marked for a look
  for(const[r,c]of cl){if(find(r)!==r||c.rooms.size||c.open.size||c.area<pa(1.2e6)||c.area>pa(8e6)||2*c.dmax<px(800))continue;
-  let door=false,openU=false;for(const u of c.mem){const Ld=dr.get(u);if(Ld)for(const[x]of Ld)if(find(x)!==r)door=true;const Lo=op.get(u);if(Lo)for(const[x]of Lo)if(find(x)!==r)openU=true}
-  if(!door||openU)continue;synth.push({t:T("WC","Санузел"),v:r,i:c.bi,x:c.bi%W,y:(c.bi/W)|0,synth:1,guess:1,corr:0})}
+  let door=false,openU=false;const via=new Set();for(const u of c.mem){const Ld=dr.get(u);if(Ld)for(const[x]of Ld)if(find(x)!==r){door=true;if(!real.has(find(x)))via.add(find(x))}const Lo=op.get(u);if(Lo)for(const[x]of Lo)if(find(x)!==r)openU=true}
+  if(!door||openU)continue;synth.push({t:T("WC","Санузел"),v:r,i:c.bi,x:c.bi%W,y:(c.bi/W)|0,synth:1,guess:1,corr:0,via})}
+ // such a room entered only from a hall is part of the hall (a WC or a closet off it); off a corridor it stays a room
+ // (through a small unnamed bit in between, such as the floor its door swings over)
+ const hallOf=h=>{if(synth.some(o=>o.v===h&&!o.guess))return h;const c=cl.get(h);if(!c||c.area>pa(3e6))return 0;const t=new Set();for(const u of c.mem)for(const M2 of[op,dr]){const L=M2.get(u);if(L)for(const[x]of L){const f=find(x);if(f!==h)t.add(f)}}
+  const hs_=[...t].filter(f=>synth.some(o=>o.v===f&&!o.guess));return hs_.length===1?hs_[0]:0};
+ for(let k=synth.length-1;k>=0;k--){const s_=synth[k];if(!s_.via||s_.via.size!==1)continue;const h=hallOf([...s_.via][0]);const hs=h&&synth.find(o=>o.v===h&&!o.guess);if(hs&&!hs.corr){join(s_.v,h);join([...s_.via][0],h);synth.splice(k,1)}}
  // an unnamed hall open to named areas is part of their space
  {const c=new Map();for(const[v,s]of real)if(find(v)===v&&!CORR_RE.test(nameOf(v)))c.set(v,{i:s.i});for(const s of synth)if(!s.corr)c.set(s.v,{i:s.i,t:s.t});spaceJoin(c,true);
   for(let k=synth.length-1;k>=0;k--)if(find(synth[k].v)!==synth[k].v)synth.splice(k,1)}
