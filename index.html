@@ -1138,7 +1138,7 @@ function fillPockets(G,reg,vs){
  // 8. a small pocket of floor shut in only by thin lines (a door leaf drawn open against a wall, a WC bowl, a shower screen)
  // is part of the room on the other side of those lines. A gap inside a wall (too narrow to stand in) is not
  const{m,W,H,mmPx,D,out}=G;const N=W*H;const pa=mm2=>mmPx?mm2/(mmPx*mmPx):N*mm2/4e8;const px=mm=>mmPx?mm/mmPx:mm/40;const keepV=new Set(vs);const q=new Int32Array(N);
- {const C=new Int32Array(N);let nc=0;const maxA=pa(4e6),minD=px(130),cross=Math.max(2,Math.round(px(200)));let nfill=0;
+ {const C=new Int32Array(N);let nc=0;const maxA=pa(1.4e6),minD=px(130),cross=Math.max(2,Math.round(px(200)));let nfill=0;
   for(let s0=0;s0<N;s0++){if(reg[s0]||m[s0]||out[s0]||C[s0])continue;nc++;let h=0,t=0;q[t++]=s0;C[s0]=nc;let dmax=0,touchOut=false;
    while(h<t){const i=q[h++],x=i%W;if(D[i]>dmax&&D[i]<1e8)dmax=D[i];for(const j of[x>0?i-1:-1,x<W-1?i+1:-1,i-W,i+W]){if(j<0||j>=N)continue;if(out[j]){touchOut=true;continue}if(m[j]||C[j]||reg[j])continue;C[j]=nc;q[t++]=j}}
    const pk=(why)=>{if(typeof dbg!=="undefined"&&t>200){let x0=W,y0=H;for(let k=0;k<t;k++){const x=q[k]%W,y=(q[k]/W)|0;if(x<x0)x0=x;if(y<y0)y0=y}(dbg.pk||(dbg.pk=[])).push([x0,y0,t,why])}};
@@ -1327,7 +1327,7 @@ function photoMask(img,iw,ih){const k=Math.min(1,1800/Math.max(iw,ih));const w=M
 // the project, each level, room and defect is one document, photos and plans are uploaded files ("a:" ids).
 // Everyone invited opens the same artifact and sees the same project. What each person may change is set by the role
 // the owner gives them: site supervision, a contractor (only its own defects) or an observer.
-const APPV="v8.4";
+const APPV="v8.5";
 const SH={avail:false,on:false,ready:false,cdb:null,user:null,assets:null,me:null,owner:false,role:"owner",who:null,acl:{members:{}},
  base:new Map(),hidden:new Set(),unsub:[],renamed:new Map(),busy:false,again:false,warned:0,writeOk:true,sid:null,people:[],names:{},err:null,ord:{}};
 const PKEYS=["name","target","by","who","rlang","dlpMonths","handed","tradeWho"];
