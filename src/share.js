@@ -3,7 +3,7 @@
 // the project, each level, room and defect is one document, photos and plans are uploaded files ("a:" ids).
 // Everyone invited opens the same artifact and sees the same project. What each person may change is set by the role
 // the owner gives them: site supervision, a contractor (only its own defects) or an observer.
-const APPV="v8.3";
+const APPV="v8.4";
 const SH={avail:false,on:false,ready:false,cdb:null,user:null,assets:null,me:null,owner:false,role:"owner",who:null,acl:{members:{}},
  base:new Map(),hidden:new Set(),unsub:[],renamed:new Map(),busy:false,again:false,warned:0,writeOk:true,sid:null,people:[],names:{},err:null,ord:{}};
 const PKEYS=["name","target","by","who","rlang","dlpMonths","handed","tradeWho"];

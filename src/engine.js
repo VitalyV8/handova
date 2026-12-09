@@ -202,6 +202,11 @@ function organize(G,seeds,reg){const{m,W,H,mmPx,D,out,dm}=G;const N=W*H;const pa
  for(const[r,c]of cl){if(find(r)!==r||c.area<minCorr||!c.rooms.size||2*c.dmax<px(800))continue;const w2=Math.max(1,2*c.dmax),wn=w80.has(r)?2.5*w80.get(r):w2;const lng=c.area/(w2*w2)>2.5,narrow=Math.min(w2,wn)<=px(3500);
   const hall=c.area<=pa(80e6)&&(c.rooms.size>=2||c.open.size>=1&&c.area>=pa(15e6));
   const t=lng&&narrow?T("Corridor","Коридор"):hall?T("Hall","Холл"):T("Unnamed area","Без названия");synth.push({t,v:r,i:c.bi,x:c.bi%W,y:(c.bi/W)|0,synth:1,corr:lng&&narrow?1:0})}
+ // a small closed space with no name, reached only through a door from an unnamed space (a WC off a hall): a room of its own.
+ // Its name is a guess, so it is marked for a look
+ for(const[r,c]of cl){if(find(r)!==r||c.rooms.size||c.open.size||c.area<pa(1.2e6)||c.area>pa(8e6)||2*c.dmax<px(800))continue;
+  let door=false,openU=false;for(const u of c.mem){const Ld=dr.get(u);if(Ld)for(const[x]of Ld)if(find(x)!==r)door=true;const Lo=op.get(u);if(Lo)for(const[x]of Lo)if(find(x)!==r)openU=true}
+  if(!door||openU)continue;synth.push({t:T("WC","Санузел"),v:r,i:c.bi,x:c.bi%W,y:(c.bi/W)|0,synth:1,guess:1,corr:0})}
  // an unnamed hall open to named areas is part of their space
  {const c=new Map();for(const[v,s]of real)if(find(v)===v&&!CORR_RE.test(nameOf(v)))c.set(v,{i:s.i});for(const s of synth)if(!s.corr)c.set(s.v,{i:s.i,t:s.t});spaceJoin(c,true);
   for(let k=synth.length-1;k>=0;k--)if(find(synth[k].v)!==synth[k].v)synth.splice(k,1)}
@@ -391,8 +396,8 @@ function straightBorder(G,reg,lists,a,b,refA,refB,mk){const{m,W,H,out}=G;const N
  const refFor=(R,L,c)=>{const sR=c.side(R);if(Math.abs(sR)>=TOL&&!cm[R])return R;let pos=0,neg=0;for(const i of L){const v=c.side(i);if(v>0)pos++;else if(v<0)neg++}const sg=pos>=neg?1:-1;let bi=-1,bd=0;for(const i of L){const v=c.side(i)*sg;if(v>bd&&!cm[i]){bd=v;bi=i}}return bi};
  // cheapest first: a candidate whose length alone already scores worse than the best found is not tried.
  // A wall carried on across the opening wins over other cuts unless it is far longer than they are
- cands.sort((p,q)=>p.len*(p.diag?1.2:1)-q.len*(q.diag?1.2:1));let bestWall=null;
- for(const c of cands){const lb_=c.len*(c.diag?1.2:1);if(c.wall?(bestWall&&lb_>=bestWall.score||best&&c.len>6*best.c.len):(best&&lb_>=best.score))continue;
+ cands.sort((p,q)=>p.len*(p.diag?1.35:1)-q.len*(q.diag?1.35:1));let bestWall=null;
+ for(const c of cands){const lb_=c.len*(c.diag?1.35:1);if(c.wall?(bestWall&&lb_>=bestWall.score||best&&c.len>6*best.c.len):(best&&lb_>=best.score))continue;
   for(const j of c.pix)cm[j]=1;
   try{const ra=refFor(RA,la,c),rb=refFor(RB,lb,c);if(ra<0||rb<0||Math.sign(c.side(ra))===Math.sign(c.side(rb))){why.push([c.len|0,c.diag,"ref"]);continue}c.ra=ra;
    const fa=flood(ra,0,0);if(mk[rb]===fa.stamp){why.push([c.len|0,c.diag,"nosep"]);continue}
@@ -761,7 +766,7 @@ function growRooms(G,seeds,reg){const{m,W,H,mmPx,D,out}=G;const N=W*H;const px=m
  const tO=performance.now();const final=G.organize?organize(G,seeds,reg):seeds.filter(s=>!s.block&&s.i>=0);if(typeof dbg!=="undefined")dbg.tOrg=Math.round(performance.now()-tO);
  const area=new Map();for(let i=0;i<N;i++)if(reg[i]>0)area.set(reg[i],(area.get(reg[i])||0)+1);
  if(typeof dbg!=="undefined")dbg.seeds=seeds.map(s=>({t:s.t,x:Math.round(s.x),y:Math.round(s.y),sx:s.i>=0?s.i%W:-1,sy:s.i>=0?Math.floor(s.i/W):-1,block:!!s.block,a:area.get(s.v)||0,cap:capped.has(s.v),open:(dsd.get(s.v)||0)*(mmPx||40)/1000,lim:lim.has(s.v)}));
- const tC=performance.now();if(G.organize)closeRooms(G,reg,final.map(s=>s.v),Math.max(2,Math.round(px(225))));if(typeof dbg!=="undefined")dbg.tClose=Math.round(performance.now()-tC);const tT=performance.now();
+ const tC=performance.now();if(G.organize)closeRooms(G,reg,final.map(s=>s.v),Math.max(2,Math.round(px(225))));if(G.organize)fillPockets(G,reg,final.map(s=>s.v));if(typeof dbg!=="undefined")dbg.tClose=Math.round(performance.now()-tC);const tT=performance.now();
  const res=[];for(const s of final){const a=area.get(s.v)||0;if(a<(mmPx?1.2e6/(mmPx*mmPx):N*.0003))continue;
   const p=trace(reg,W,H,s.v);if(!p||p.length<8)continue;let f=0,fd=0;p.forEach((qq,i)=>{const d=(qq[0]-p[0][0])**2+(qq[1]-p[0][1])**2;if(d>fd){fd=d;f=i}});
   let poly=ortho(rdpA(p.slice(0,f+1),2).slice(0,-1).concat(rdpA(p.slice(f),2).slice(0,-1)));if(poly.length<3)continue;
@@ -770,6 +775,25 @@ function growRooms(G,seeds,reg){const{m,W,H,mmPx,D,out}=G;const N=W*H;const px=m
   res.push({s,pts:poly,area:a,cap:capped.has(s.v)&&!s.synth&&!s.contd})}
  if(typeof dbg!=="undefined")dbg.tTrace=Math.round(performance.now()-tT);
  return res}
+function fillPockets(G,reg,vs){
+ // 8. a small pocket of floor shut in only by thin lines (a door leaf drawn open against a wall, a WC bowl, a shower screen)
+ // is part of the room on the other side of those lines. A gap inside a wall (too narrow to stand in) is not
+ const{m,W,H,mmPx,D,out}=G;const N=W*H;const pa=mm2=>mmPx?mm2/(mmPx*mmPx):N*mm2/4e8;const px=mm=>mmPx?mm/mmPx:mm/40;const keepV=new Set(vs);const q=new Int32Array(N);
+ {const C=new Int32Array(N);let nc=0;const maxA=pa(4e6),minD=px(130),cross=Math.max(2,Math.round(px(200)));let nfill=0;
+  for(let s0=0;s0<N;s0++){if(reg[s0]||m[s0]||out[s0]||C[s0])continue;nc++;let h=0,t=0;q[t++]=s0;C[s0]=nc;let dmax=0,touchOut=false;
+   while(h<t){const i=q[h++],x=i%W;if(D[i]>dmax&&D[i]<1e8)dmax=D[i];for(const j of[x>0?i-1:-1,x<W-1?i+1:-1,i-W,i+W]){if(j<0||j>=N)continue;if(out[j]){touchOut=true;continue}if(m[j]||C[j]||reg[j])continue;C[j]=nc;q[t++]=j}}
+   const pk=(why)=>{if(typeof dbg!=="undefined"&&t>200){let x0=W,y0=H;for(let k=0;k<t;k++){const x=q[k]%W,y=(q[k]/W)|0;if(x<x0)x0=x;if(y<y0)y0=y}(dbg.pk||(dbg.pk=[])).push([x0,y0,t,why])}};
+   if(touchOut||t>maxA||dmax<minD){pk(touchOut?'out':t>maxA?'big':'thin');continue}
+   const vote=new Map();let tot=0;
+   for(let k=0;k<t;k++){const i=q[k],x=i%W,y=(i/W)|0;
+    for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const x1=x+dx,y1=y+dy;if(x1<0||y1<0||x1>=W||y1>=H||!m[y1*W+x1])continue;
+     let hit=0;for(let s=1;s<=cross+1;s++){const xx=x+dx*s,yy=y+dy*s;if(xx<0||yy<0||xx>=W||yy>=H){hit=-1;break}const j=yy*W+xx;if(m[j])continue;if(out[j]){hit=-1;break}hit=reg[j]>0&&keepV.has(reg[j])?reg[j]:-1;break}
+     if(hit===0)hit=-1;tot++;if(hit>0)vote.set(hit,(vote.get(hit)||0)+1)}}
+   let bv=0,bc=0;for(const[v,c]of vote)if(c>bc){bc=c;bv=v}
+   if(!bv||bc<Math.max(6,tot*.08)){pk(['few',bc,tot]);continue}let other=0;for(const[v,c]of vote)if(v!==bv)other+=c;if(other>bc*.15){pk(['mixed',bc,other]);continue}pk(['ok',bv,bc]);
+   for(let k=0;k<t;k++)reg[q[k]]=bv;nfill+=t}
+  if(typeof dbg!=="undefined")dbg.pocketFill=nfill}
+}
 // holes of room v: small ones (a column standing in the room) become part of it, big ones come back as outlines
 function holesOf(G,reg,v,minPx){const{W,H}=G;let x0=W,x1=-1,y0=H,y1=-1;for(let i=0;i<W*H;i++)if(reg[i]===v){const x=i%W,y=(i/W)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
  if(x1<0)return[];x0=Math.max(0,x0-1);y0=Math.max(0,y0-1);x1=Math.min(W-1,x1+1);y1=Math.min(H-1,y1+1);const w=x1-x0+1,h=y1-y0+1;

@@ -103,7 +103,7 @@ $("levels").onclick=e=>{const b=e.target.closest("[data-l]");if(!b)return;cur.le
 const uploadBtn=(cls="")=>`<label class="btn ${cls} upl">${IC.file}${T("Upload plan","Загрузить планировку")}<input type="file" accept="application/pdf,.pdf,image/*" multiple data-import="1"></label>`;
 
 // ---------- plan: the card at the bottom ----------
-const WHY=()=>({area:T("Its area differs from the one printed on the drawing","Площадь не совпадает с указанной на чертеже"),leak:T("It may run into a corridor or a neighbour","Возможно, захватывает коридор или соседнюю комнату"),small:T("It came out very small","Получилась очень маленькой")});
+const WHY=()=>({area:T("Its area differs from the one printed on the drawing","Площадь не совпадает с указанной на чертеже"),leak:T("It may run into a corridor or a neighbour","Возможно, захватывает коридор или соседнюю комнату"),small:T("It came out very small","Получилась очень маленькой"),name:T("Its name was guessed, there is none on the drawing","Название угадано, на чертеже его нет")});
 function renderCard(){const c=$("card");const L=lvl(cur.level);if(!L)return;const r=room(cur.room);const mr=room(cur.modeRoom);let h="";
  const cancel=`<button class="x" data-c="cancel" aria-label="${T("Cancel","Отмена")}">✕</button>`;
  if(cur.mode==="place")h=`${cancel}<div class="hint">${T("Tap the spot of the defect","Коснитесь места замечания")}</div><div class="sub">${T("Hold and slide your finger: a magnifier shows the exact spot","Удерживайте и ведите пальцем: лупа покажет точное место")}</div><div class="acts"><button class="btn tint" data-c="noloc">${T("Without a spot","Без места на плане")}</button></div>`;

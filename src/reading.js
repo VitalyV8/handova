@@ -57,7 +57,7 @@ async function planRooms(B,labels,pw,ph,realScale){const D=distMap(B.m,B.W,B.H);
  const reg=new Int32Array(B.W*B.H);const res=labels.length?growRooms(g,seeds,reg):[];if(typeof dbg!=="undefined"){dbg.B=B;dbg.out=out;dbg.reg=reg;dbg.D=D;dbg.labs=labels}
  const rooms=res.map(r=>{const sp=B.segs?snapPoly(r.pts,B.segs,B.W,B.H,3.5):r.pts;const o={name:r.s.t,pts:sp.map(([x,y])=>[Math.round((x-B.P)/iw*pw),Math.round((y-B.P)/ih*ph)])};
   // rooms the reader is not sure about: area differs from the drawing, grew too far, or tiny
-  if(realScale&&B.mmPx){const m2=r.area*B.mmPx*B.mmPx/1e6;const exp=!r.s.synth&&!r.s.merged&&labels[r.s.v-1]&&labels[r.s.v-1].a;if(exp){o.exp=exp;const q=m2/exp;if(q<.8||q>1.25)o.check="area"}if(!o.check&&r.cap)o.check="leak";if(!o.check&&m2<1)o.check="small"}else if(r.cap)o.check="leak";
+  if(realScale&&B.mmPx){const m2=r.area*B.mmPx*B.mmPx/1e6;const exp=!r.s.synth&&!r.s.merged&&labels[r.s.v-1]&&labels[r.s.v-1].a;if(exp){o.exp=exp;const q=m2/exp;if(q<.8||q>1.25)o.check="area"}if(!o.check&&r.cap)o.check="leak";if(!o.check&&m2<1)o.check="small"}else if(r.cap)o.check="leak";if(!o.check&&r.s.guess)o.check="name";
   return o});
  // same name twice: number them in reading order
  const cnt={};rooms.forEach(r=>cnt[r.name.toLowerCase()]=(cnt[r.name.toLowerCase()]||0)+1);const seen={};
@@ -130,7 +130,7 @@ async function importFiles(files,target){files=[...files];if(!files.length)retur
  cur.level=made[0].id;cur.room=null;cur.vb=null;cur.vbLevel=null;save();location.hash="#plan";route();
  const fromPdf=made.some(L=>L.plan&&L.plan.labels&&L.plan.labels.length);
  if(fromPdf){const k=await alertBox({title:target?T("Plan replaced","План заменён"):T(`${made.length===1?"Plan":made.length+" plans"} added`,made.length===1?"Планировка загружена":`Загружено планировок: ${made.length}`),
-   sub:T(`Found ${rooms} rooms with their names${skipped?`, ${skipped} pages without a plan skipped`:""}.${flagged?` ${flagged} need a quick look: the reader was not sure about their walls.`:""} Tap any room on the plan to see it.`,`Найдено комнат: ${rooms}, с названиями${skipped?`, пропущено страниц без плана: ${skipped}`:""}.${flagged?` ${flagged} стоит проверить: в них стены найдены неуверенно.`:""} Нажмите на любую комнату на плане, чтобы её увидеть.`),
+   sub:T(`Found ${rooms} rooms with their names${skipped?`, ${skipped} pages without a plan skipped`:""}.${flagged?` ${flagged} need a quick look: the reader was not sure about their walls or names.`:""} Tap any room on the plan to see it.`,`Найдено комнат: ${rooms}, с названиями${skipped?`, пропущено страниц без плана: ${skipped}`:""}.${flagged?` ${flagged} стоит проверить: в них стены или названия найдены неуверенно.`:""} Нажмите на любую комнату на плане, чтобы её увидеть.`),
    buttons:flagged?[T("Later","Позже"),T("Check them now","Проверить сейчас")]:[T("OK","Понятно")]});if(flagged&&k===1)startReview()}
  else{await ask(T("Plan added","Планировка загружена"),T("OK","Понятно"),false,T("This plan has no room names inside, so rooms are added by tapping: tap inside each room now, then Done. The walls are found for you.","В этом плане нет названий комнат, поэтому комнаты добавляются касанием: сейчас коснитесь внутри каждой комнаты, потом «Готово». Стены найдутся сами."));selectRoom(null);setMode("addroom")}}
 async function findMissing(L){const g=await getGrid(L);if(!g)return;busy(true,T("Finding rooms","Ищу комнаты"),"",.5);await tick();
