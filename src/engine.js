@@ -207,6 +207,12 @@ function organize(G,seeds,reg){const{m,W,H,mmPx,D,out,dm}=G;const N=W*H;const pa
  for(const[r,c]of cl){if(find(r)!==r||c.rooms.size||c.open.size||c.area<pa(1.2e6)||c.area>pa(8e6)||2*c.dmax<px(800))continue;
   let door=false,openU=false;const via=new Set();for(const u of c.mem){const Ld=dr.get(u);if(Ld)for(const[x]of Ld)if(find(x)!==r){door=true;if(!real.has(find(x)))via.add(find(x))}const Lo=op.get(u);if(Lo)for(const[x]of Lo)if(find(x)!==r)openU=true}
   if(!door||openU)continue;synth.push({t:T("WC","Санузел"),v:r,i:c.bi,x:c.bi%W,y:(c.bi/W)|0,synth:1,guess:1,corr:0,via})}
+ // a bit left in a space that is not a room (a gap too narrow to walk, joined to it by chance) that has a door into one
+ // named room only and touches no other room: it is part of that room (a WC nook behind its own door in a bathroom)
+ {const claimed=new Set(synth.map(o=>o.v));const mv=new Map();
+  for(const[r,c]of cl){const f=find(r);if(real.has(f)||claimed.has(f)||f===r||c.rooms.size!==1||c.area<pa(.3e6)||2*c.dmax<px(500))continue;const[[v]]=[...c.rooms];if(!real.has(v)||!c.doors.has(v))continue;
+   for(const u of c.mem)mv.set(u,v);mv.set(r,v)}
+  if(mv.size){for(let i=0;i<N;i++){const t=mv.get(reg[i]);if(t)reg[i]=t}if(typeof dbg!=="undefined")dbg.nookMv=[...mv].map(([r,v])=>[r,nameOf(v)])}}
  // such a room entered only from a hall is part of the hall (a WC or a closet off it); off a corridor it stays a room
  // (through a small unnamed bit in between, such as the floor its door swings over)
  const hallOf=h=>{if(synth.some(o=>o.v===h&&!o.guess))return h;const c=cl.get(h);if(!c||c.area>pa(3e6))return 0;const t=new Set();for(const u of c.mem)for(const M2 of[op,dr]){const L=M2.get(u);if(L)for(const[x]of L){const f=find(x);if(f!==h)t.add(f)}}
@@ -633,6 +639,17 @@ function components(m,W,H){const L=new Int32Array(W*H);let n=0;const q=new Int32
 const TITLEW=/^(scale|drawn|drawn by|checked|check|revision|rev\.?|project|client|title|date|drawing|sheet|originator|number|status|approved|issue|key plan|general notes|proj\.?|location|reason for issue)$/i;
 function titleCut(texts,pageW,pageH){const t=texts.filter(o=>TITLEW.test(o.s));if(t.length<4)return null;const xs=t.map(o=>o.x/pageW).sort((a,b)=>a-b),ys=t.map(o=>o.y/pageH).sort((a,b)=>a-b);const mx=xs[xs.length>>1],my=ys[ys.length>>1];
  if(mx>.7)return{x:xs[Math.floor(xs.length*.1)]-.01};if(my>.7)return{y:ys[Math.floor(ys.length*.1)]-.01};return null}
+// the sheet frame and the title strip: a line across almost the whole sheet, right or bottom. The plan is cut just before it.
+function sheetCut(items,cut,pageW,pageH){if(!items||items.length<40)return cut;const k=600/Math.max(pageW,pageH);const W=Math.ceil(pageW*k),H=Math.ceil(pageH*k);let m;try{m=rasterRaw(items,W,H,[k,0,0,k,0,0],1)}catch(e){return cut}
+ const col=x=>{let c=0;for(let y=0;y<H;y++)if(m[y*W+x]||x+1<W&&m[y*W+x+1])c++;return c/H},row=y=>{let c=0;for(let x=0;x<W;x++)if(m[y*W+x]||y+1<H&&m[(y+1)*W+x])c++;return c/W};
+ const r=Object.assign({},cut||{});let fx=null,fy=null;
+ // a title block found by its words: move the cut to the strip's border line just left of the words
+ for(let x=Math.floor(W*.6);x<Math.floor(W*.975);x++)if(col(x)>=.955){fx=x/W;break}
+ for(let y=Math.floor(H*.6);y<Math.floor(H*.975);y++)if(row(y)>=.955){fy=y/H;break}
+ if(fx!=null&&(r.x==null||Math.abs(r.x-fx)<.08||fx<r.x))r.x=fx-1.5/W;
+ if(fy!=null&&(r.y==null||Math.abs(r.y-fy)<.08||fy<r.y))r.y=fy-1.5/H;
+ if(r.x!=null&&r.y!=null){if(cut&&cut.x!=null&&cut.y==null&&fy==null)delete r.y}
+ return r.x!=null||r.y!=null?r:null}
 function findCrop(keep,pageW,pageH,labels,cut){const k=600/Math.max(pageW,pageH);const W=Math.ceil(pageW*k),H=Math.ceil(pageH*k);
  const m=rasterRaw(keep,W,H,[k,0,0,k,0,0],1);if(cut){for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(cut.x!=null&&x/W>cut.x||cut.y!=null&&y/H>cut.y)m[y*W+x]=0;labels=labels.filter(l=>!(cut.x!=null&&l.x>cut.x||cut.y!=null&&l.y>cut.y))}const D=distMap(m,W,H);const g=new Uint8Array(W*H);const R=Math.max(4,Math.round(W*.02));for(let i=0;i<W*H;i++)g[i]=D[i]<=R?1:0;
  const{L,n}=components(g,W,H);if(!n)return[0,0,1,1];const cnt=new Float64Array(n+1),px=new Float64Array(n+1);for(let i=0;i<W*H;i++)if(L[i])px[L[i]]++;
@@ -794,11 +811,20 @@ function growRooms(G,seeds,reg){const{m,W,H,mmPx,D,out}=G;const N=W*H;const px=m
  if(typeof dbg!=="undefined")dbg.tTrace=Math.round(performance.now()-tT);
  return res}
 // each room is one piece: a bit cut off from it (a sliver behind a door line) goes back to no room, so the outline is the room's own
-function onePiece(G,reg,vs){const{W,H}=G;const N=W*H;const want=new Set(vs);const C=new Int32Array(N);const sz=[0];const best=new Map();const q=new Int32Array(N);let nc=0;
+function onePiece(G,reg,vs){const{W,H,mmPx,out}=G;const N=W*H;const want=new Set(vs);const C=new Int32Array(N);const sz=[0];const best=new Map();const q=new Int32Array(N);let nc=0;const own=[0];
+ const px=mm=>mmPx?mm/mmPx:mm/40;const minA=mmPx?4e5/(mmPx*mmPx):N/1000;const K=Math.max(3,Math.round(px(350)));
  for(let s0=0;s0<N;s0++){const v=reg[s0];if(v<=0||C[s0]||!want.has(v))continue;nc++;let h=0,t=0;q[t++]=s0;C[s0]=nc;
   while(h<t){const i=q[h++],x=i%W;for(const j of[x>0?i-1:-1,x<W-1?i+1:-1,i-W,i+W]){if(j<0||j>=N||C[j]||reg[j]!==v)continue;C[j]=nc;q[t++]=j}}
-  sz[nc]=t;const b=best.get(v);if(!b||t>sz[b])best.set(v,nc)}
- for(let i=0;i<N;i++){const v=reg[i];if(v>0&&C[i]&&C[i]!==best.get(v))reg[i]=0}}
+  sz[nc]=t;own[nc]=v;const b=best.get(v);if(!b||t>sz[b])best.set(v,nc)}
+ // a piece cut off by a door line: join it to the main part by a short bridge across the line, otherwise drop it
+ const par=new Int32Array(N),dep=new Int16Array(N),seen=new Int32Array(N);const keep=new Uint8Array(nc+1);
+ for(let c=1;c<=nc;c++){const v=own[c];if(best.get(v)===c){keep[c]=1;continue}if(sz[c]<minA)continue;
+  let h=0,t=0;for(let i=0;i<N;i++)if(C[i]===c){q[t++]=i;seen[i]=c;par[i]=-1;dep[i]=0}let hit=-1;
+  while(h<t&&hit<0){const i=q[h++],x=i%W;for(const j of[x>0?i-1:-1,x<W-1?i+1:-1,i-W,i+W]){if(j<0||j>=N||seen[j]===c)continue;
+    if(reg[j]===v&&C[j]===best.get(v)){hit=i;break}
+    if(reg[j]>0||out&&out[j]||dep[i]>=K)continue;seen[j]=c;par[j]=i;dep[j]=dep[i]+1;q[t++]=j}}
+  if(hit<0)continue;keep[c]=1;for(let i=hit;i>=0&&C[i]!==c;i=par[i]){reg[i]=v;const x=i%W;if(x<W-1&&reg[i+1]<=0&&!(out&&out[i+1]))reg[i+1]=v;if(reg[i+W]<=0&&i+W<N&&!(out&&out[i+W]))reg[i+W]=v}}
+ for(let i=0;i<N;i++){const c=C[i];if(c&&!keep[c])reg[i]=0}}
 function fillPockets(G,reg,vs){
  // 8. a small pocket of floor shut in only by thin lines (a door leaf drawn open against a wall, a WC bowl, a shower screen)
  // is part of the room on the other side of those lines. A gap inside a wall (too narrow to stand in) is not

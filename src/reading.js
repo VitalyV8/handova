@@ -30,8 +30,9 @@ async function readPdfPage(lib,page,fname,pn,step){const v1=page.getViewport({sc
  const labs=roomLabels(it,v1).filter(l=>isRoomLabel(l.t));
  for(const o of it){const m=o.s.match(AREA_RE);if(!m||o.s.replace(m[0],"").replace(/[^A-Za-zА-Яа-я]/g,"").length>2)continue;const x=o.x/v1.width,y=o.y/v1.height;let best=null,bd=1e9;
   for(const l of labs){if(l.a)continue;const dx=(x-l.x)*v1.width,dy=(y-l.y)*v1.height;const d=Math.hypot(dx,dy*1.4);if(d<o.h*5&&d<bd){bd=d;best=l}}if(best)best.a=parseFloat(m[1].replace(",","."))}const blk=raw.filter(o=>BLOCKW.test(o.s)).map(o=>({t:o.s,x:o.x/v1.width,y:o.y/v1.height,block:1}));
- const cut=titleCut(raw,v1.width,v1.height);const vector=keep.length>40;
+ const cut=sheetCut(items,titleCut(raw,v1.width,v1.height),v1.width,v1.height);const vector=keep.length>40;
  let crop=vector?findCrop(keep,v1.width,v1.height,labs.concat(blk),cut):[0,0,cut&&cut.x!=null?cut.x:1,cut&&cut.y!=null?cut.y:1];
+ if(cut){if(cut.x!=null)crop[2]=Math.min(crop[2],cut.x);if(cut.y!=null)crop[3]=Math.min(crop[3],cut.y)}if(typeof dbg!=="undefined")dbg.crop=crop.slice();
  if((crop[2]-crop[0])*(crop[3]-crop[1])<.04)crop=[0,0,1,1];
  step(T("Preparing a sharp image","Готовлю чёткое изображение"),.35);await tick();
  const cw=(crop[2]-crop[0])*v1.width,ch=(crop[3]-crop[1])*v1.height;const k=Math.min(8192/Math.max(cw,ch),Math.sqrt(MAXPX/(cw*ch)),12);
