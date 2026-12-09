@@ -442,6 +442,19 @@ function layerWalls(items,pageW,pageH,texts,mmPt){if(!items.some(it=>it.ly))retu
   // doors: frames, leaves and sliding panels stay, the swing arcs do not (their radii close the opening below)
   if(Math.max(bw,bh)<PM*.035&&hasText(b))continue;const segs=it.path.filter(sp=>!sp.c);if(!segs.length)continue;
   if(it.k==="s"){if(!it.d)keep.push({k:"s",w:it.w,path:segs,door:1})}else if(!it.p&&lum(it.c)<.9)keep.push({k:"f",path:segs,door:1})}
+ // a curved sliding door: the door layer often holds only a bit of it, the rest of the same arc sits on a plain line layer.
+ // Arcs on any layer with the same centre and radius as a curved piece on a door layer, close to it, are that door
+ {const rBig=(mmPt?1700/mmPt:PM*.028)*1.3;const circ3=sp=>{const n=sp.length;if(n<3)return null;const A=sp[0],M=sp[n>>1],E=sp[n-1];const dd=2*(A[0]*(M[1]-E[1])+M[0]*(E[1]-A[1])+E[0]*(A[1]-M[1]));if(Math.abs(dd)<1e-9)return null;
+   const ux=((A[0]**2+A[1]**2)*(M[1]-E[1])+(M[0]**2+M[1]**2)*(E[1]-A[1])+(E[0]**2+E[1]**2)*(A[1]-M[1]))/dd,uy=((A[0]**2+A[1]**2)*(E[0]-M[0])+(M[0]**2+M[1]**2)*(A[0]-E[0])+(E[0]**2+E[1]**2)*(M[0]-A[0]))/dd;const r=Math.hypot(A[0]-ux,A[1]-uy);
+   for(const P of sp)if(Math.abs(Math.hypot(P[0]-ux,P[1]-uy)-r)>Math.max(.3,r*.01))return null;return{ux,uy,r,A,E}};
+  const seeds_=[];for(const[it,c]of cls){if(c!=="d"||it.k!=="s")continue;for(const sp of it.path){if(!sp.c)continue;const o=circ3(sp);if(o&&o.r>rBig)seeds_.push(o)}}
+  if(seeds_.length){const took=new Set();for(const it of items){if(it.k!=="s"||it.d||cls.get(it)==="w")continue;const b=box(it.path);if(b[2]-b[0]>pageW*.5||b[3]-b[1]>pageH*.5)continue;
+    for(const sp of it.path){if(!sp.c||took.has(sp))continue;const o=circ3(sp);if(!o)continue;
+     for(const d of seeds_){if(Math.hypot(o.ux-d.ux,o.uy-d.uy)>d.r*.04||Math.abs(o.r-d.r)>d.r*.08)continue;
+      // close to the door piece: an end of this arc within a few door widths of it along the circle
+      const near_=Math.min(...[o.A,o.E].flatMap(P=>[d.A,d.E].map(Q=>Math.hypot(P[0]-Q[0],P[1]-Q[1]))));if(near_>d.r*.6)continue;
+      took.add(sp);keep.push({k:"s",w:it.w,path:[sp],door:1});break}}}
+   if(typeof dbg!=="undefined")dbg.curvedDoor=took.size}}
  const bz=(q,t)=>{const u=1-t;return[u*u*u*q[0][0]+3*u*u*t*q[1][0]+3*u*t*t*q[2][0]+t*t*t*q[3][0],u*u*u*q[0][1]+3*u*u*t*q[1][1]+3*u*t*t*q[2][1]+t*t*t*q[3][1]]};
  // door swings: arcs around the hinge. Dashed swings come as many short pieces, so pieces on one circle are put together
  const rMin=mmPt?400/mmPt:PM*.003,rMax=mmPt?1700/mmPt:PM*.028;let doors=0;const groups=new Map();
@@ -771,7 +784,7 @@ function growRooms(G,seeds,reg){const{m,W,H,mmPx,D,out}=G;const N=W*H;const px=m
  const tO=performance.now();const final=G.organize?organize(G,seeds,reg):seeds.filter(s=>!s.block&&s.i>=0);if(typeof dbg!=="undefined")dbg.tOrg=Math.round(performance.now()-tO);
  const area=new Map();for(let i=0;i<N;i++)if(reg[i]>0)area.set(reg[i],(area.get(reg[i])||0)+1);
  if(typeof dbg!=="undefined")dbg.seeds=seeds.map(s=>({t:s.t,x:Math.round(s.x),y:Math.round(s.y),sx:s.i>=0?s.i%W:-1,sy:s.i>=0?Math.floor(s.i/W):-1,block:!!s.block,a:area.get(s.v)||0,cap:capped.has(s.v),open:(dsd.get(s.v)||0)*(mmPx||40)/1000,lim:lim.has(s.v)}));
- const tC=performance.now();if(G.organize)closeRooms(G,reg,final.map(s=>s.v),Math.max(2,Math.round(px(225))));if(G.organize)fillPockets(G,reg,final.map(s=>s.v));if(typeof dbg!=="undefined")dbg.tClose=Math.round(performance.now()-tC);const tT=performance.now();
+ const tC=performance.now();if(G.organize)closeRooms(G,reg,final.map(s=>s.v),Math.max(2,Math.round(px(225))));if(G.organize)fillPockets(G,reg,final.map(s=>s.v));onePiece(G,reg,final.map(s=>s.v));if(typeof dbg!=="undefined")dbg.tClose=Math.round(performance.now()-tC);const tT=performance.now();
  const res=[];for(const s of final){const a=area.get(s.v)||0;if(a<(mmPx?1.2e6/(mmPx*mmPx):N*.0003))continue;
   const p=trace(reg,W,H,s.v);if(!p||p.length<8)continue;let f=0,fd=0;p.forEach((qq,i)=>{const d=(qq[0]-p[0][0])**2+(qq[1]-p[0][1])**2;if(d>fd){fd=d;f=i}});
   let poly=ortho(rdpA(p.slice(0,f+1),2).slice(0,-1).concat(rdpA(p.slice(f),2).slice(0,-1)));if(poly.length<3)continue;
@@ -780,6 +793,12 @@ function growRooms(G,seeds,reg){const{m,W,H,mmPx,D,out}=G;const N=W*H;const px=m
   res.push({s,pts:poly,area:a,cap:capped.has(s.v)&&!s.synth&&!s.contd})}
  if(typeof dbg!=="undefined")dbg.tTrace=Math.round(performance.now()-tT);
  return res}
+// each room is one piece: a bit cut off from it (a sliver behind a door line) goes back to no room, so the outline is the room's own
+function onePiece(G,reg,vs){const{W,H}=G;const N=W*H;const want=new Set(vs);const C=new Int32Array(N);const sz=[0];const best=new Map();const q=new Int32Array(N);let nc=0;
+ for(let s0=0;s0<N;s0++){const v=reg[s0];if(v<=0||C[s0]||!want.has(v))continue;nc++;let h=0,t=0;q[t++]=s0;C[s0]=nc;
+  while(h<t){const i=q[h++],x=i%W;for(const j of[x>0?i-1:-1,x<W-1?i+1:-1,i-W,i+W]){if(j<0||j>=N||C[j]||reg[j]!==v)continue;C[j]=nc;q[t++]=j}}
+  sz[nc]=t;const b=best.get(v);if(!b||t>sz[b])best.set(v,nc)}
+ for(let i=0;i<N;i++){const v=reg[i];if(v>0&&C[i]&&C[i]!==best.get(v))reg[i]=0}}
 function fillPockets(G,reg,vs){
  // 8. a small pocket of floor shut in only by thin lines (a door leaf drawn open against a wall, a WC bowl, a shower screen)
  // is part of the room on the other side of those lines. A gap inside a wall (too narrow to stand in) is not

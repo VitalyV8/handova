@@ -214,6 +214,7 @@ function scalePx(){const r=svg.getBoundingClientRect();return r.width&&cur.vb?Ma
 function toPlan(cx,cy){const p=svg.createSVGPoint();p.x=cx;p.y=cy;const q=p.matrixTransform(svg.getScreenCTM().inverse());return{x:q.x,y:q.y}}
 function toScreen(x,y){const p=svg.createSVGPoint();p.x=x;p.y=y;const q=p.matrixTransform(svg.getScreenCTM());return{x:q.x,y:q.y}}
 function zoomAt(cx,cy,f){const L=lvl(cur.level);const{w,h}=size(L);const p=toPlan(cx,cy);const v=cur.vb;const nw=Math.min(Math.max(v.w*f,Math.max(w,h)/40),Math.max(w,h)*1.6);f=nw/v.w;cur.vb={x:p.x-(p.x-v.x)*f,y:p.y-(p.y-v.y)*f,w:v.w*f,h:v.h*f};applyVB()}
+function planAt(v,cx,cy){const r=svg.getBoundingClientRect();const k=Math.max(v.w/r.width,v.h/r.height)||1;return{x:v.x+v.w/2+(cx-r.left-r.width/2)*k,y:v.y+v.h/2+(cy-r.top-r.height/2)*k,k}}
 function zoomCenter(f){const r=svg.getBoundingClientRect();zoomAt(r.left+r.width/2,r.top+r.height/2,f)}
 const P=new Map();let G=null;let lastPtr="mouse";
 const LOUPE_R=62,LOUPE_Z=2.6;
@@ -226,15 +227,17 @@ function loupeMove(cx,cy){const lp=$("loupe");if(lp.hidden)return;const s=scaleP
  const u=vw/(2*LOUPE_R);$("lx").innerHTML=`<circle cx="${p.x}" cy="${p.y}" r="${9*u}" fill="none" stroke="#ff3b30" stroke-width="${2.5*u}"/><path d="M${p.x-20*u} ${p.y}h${13*u}M${p.x+7*u} ${p.y}h${13*u}M${p.x} ${p.y-20*u}v${13*u}M${p.x} ${p.y+7*u}v${13*u}" stroke="#ff3b30" stroke-width="${2.5*u}"/>`;
  let top=cy-LOUPE_R*2-46;if(top<8)top=cy+46;lp.style.left=Math.round(Math.min(innerWidth-2*LOUPE_R-6,Math.max(6,cx-LOUPE_R)))+"px";lp.style.top=Math.round(top)+"px"}
 function loupeHide(){$("loupe").hidden=true}
-svg.addEventListener("pointerdown",e=>{if(!cur.vb)return;lastPtr=e.pointerType||"mouse";try{svg.setPointerCapture(e.pointerId)}catch(x){}P.set(e.pointerId,{x:e.clientX,y:e.clientY});
+svg.addEventListener("pointerdown",e=>{if(!cur.vb)return;lastPtr=e.pointerType||"mouse";if(e.isPrimary||P.size>=2){P.clear();if(G&&G.t!=="trace"&&G.t!=="split")G=null}try{svg.setPointerCapture(e.pointerId)}catch(x){}P.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(P.size===1){const p=toPlan(e.clientX,e.clientY);
   if(cur.mode==="trace"){cur.draft=[[Math.round(p.x),Math.round(p.y)]];G={t:"trace"};renderOverlay();return}
   if(cur.mode==="split"){const a=[Math.round(p.x),Math.round(p.y)];cur.draft=[a,a];G={t:"split",a};renderOverlay();return}
   if(cur.mode==="place"&&lastPtr!=="mouse"){G={t:"place",sx:e.clientX,sy:e.clientY};loupeShow(e.clientX,e.clientY);return}
   G={t:"tap",sx:e.clientX,sy:e.clientY,vb:{...cur.vb},s:scalePx()}}
- else if(P.size===2){loupeHide();if(G&&(G.t==="trace"||G.t==="split"))cur.draft=[];const[a,b]=[...P.values()];G={t:"pinch",d:Math.hypot(a.x-b.x,a.y-b.y),vb:{...cur.vb}};renderOverlay()}});
+ else if(P.size===2){loupeHide();if(G&&(G.t==="trace"||G.t==="split"))cur.draft=[];const[a,b]=[...P.values()];const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;G={t:"pinch",d:Math.max(40,Math.hypot(a.x-b.x,a.y-b.y)),vb:{...cur.vb},c:planAt(cur.vb,mx,my)};renderOverlay()}});
 svg.addEventListener("pointermove",e=>{if(!P.has(e.pointerId)||!G)return;P.set(e.pointerId,{x:e.clientX,y:e.clientY});
- if(G.t==="pinch"&&P.size===2){const[a,b]=[...P.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(d>0){cur.vb={...G.vb};zoomAt((a.x+b.x)/2,(a.y+b.y)/2,G.d/d)}return}
+ if(G.t==="pinch"){if(P.size!==2)return;const[a,b]=[...P.values()];const d=Math.max(40,Math.hypot(a.x-b.x,a.y-b.y));const L=lvl(cur.level);if(!L)return;const{w,h}=size(L);const v=G.vb;const nw=Math.min(Math.max(v.w*G.d/d,Math.max(w,h)/40),Math.max(w,h)*1.6);const f=nw/v.w;
+  const nv={x:0,y:0,w:v.w*f,h:v.h*f};const q=planAt(nv,(a.x+b.x)/2,(a.y+b.y)/2);nv.x=G.c.x-q.x;nv.y=G.c.y-q.y;cur.vb=nv;applyVB();return}
+ if(G.t==="done")return;
  if(G.t==="place"){loupeMove(e.clientX,e.clientY);return}
  if(G.t==="trace"){const p=toPlan(e.clientX,e.clientY);const l=cur.draft[cur.draft.length-1];if(!l||Math.hypot(p.x-l[0],p.y-l[1])>3*scalePx()){cur.draft.push([Math.round(p.x),Math.round(p.y)]);renderOverlay()}return}
  if(G.t==="split"){const p=toPlan(e.clientX,e.clientY);cur.draft=[G.a,[Math.round(p.x),Math.round(p.y)]];renderOverlay();return}
@@ -246,7 +249,9 @@ function endPtr(e){if(!P.has(e.pointerId))return;P.delete(e.pointerId);svg.style
  if(G&&G.t==="trace"&&P.size===0)finishTrace();
  if(G&&G.t==="split"&&P.size===0)finishSplit();
  if(P.size===0){if(G&&(G.t==="pinch"||G.t==="done"||G.t==="pan")&&cur.vb){const L=lvl(cur.level);if(L){const{w,h}=size(L);const r=svg.getBoundingClientRect();if(w/cur.vb.w*r.width<r.width*.55&&h/cur.vb.h*r.height<r.height*.55)fit()}}G=null}else if(G&&G.t==="pinch")G={t:"done"}}
-svg.addEventListener("pointerup",endPtr);svg.addEventListener("pointercancel",endPtr);
+svg.addEventListener("pointerup",endPtr);svg.addEventListener("pointercancel",endPtr);svg.addEventListener("lostpointercapture",endPtr);
+// iOS Safari: a pinch on the plan must not zoom the whole page
+["gesturestart","gesturechange"].forEach(t=>document.addEventListener(t,e=>{if(e.target&&e.target.closest&&e.target.closest("#planBox"))e.preventDefault()},{passive:false}));
 svg.addEventListener("wheel",e=>{if(!cur.vb)return;e.preventDefault();const dy=e.deltaMode===1?e.deltaY*16:e.deltaY,dx=e.deltaMode===1?e.deltaX*16:e.deltaX;
  const mouse=!e.ctrlKey&&e.deltaMode!==0||(!e.ctrlKey&&dx===0&&Math.abs(dy)>=50&&Number.isInteger(dy));
  if(e.ctrlKey||mouse){zoomAt(e.clientX,e.clientY,Math.exp(Math.max(-60,Math.min(60,dy))*(e.ctrlKey?.01:.0025)))}else{const s=scalePx();cur.vb={...cur.vb,x:cur.vb.x+dx*s,y:cur.vb.y+dy*s};applyVB()}},{passive:false});

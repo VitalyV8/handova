@@ -122,7 +122,7 @@ input.field,select.field,textarea.field{width:100%;border:0;background:var(--fil
 .tagw{display:inline-block;background:var(--orange);color:#fff;border-radius:10px;padding:1px 8px;font-size:.76rem;font-weight:600;margin-left:6px;vertical-align:1px}
 /* plan */
 #plan{padding:0;position:relative;height:100dvh;overflow:hidden;background:var(--canvas)}
-.planbox{position:absolute;inset:0;bottom:calc(var(--tab) + var(--sb))}
+.planbox{position:absolute;inset:0;bottom:calc(var(--tab) + var(--sb));touch-action:none;overscroll-behavior:none}
 .planbox svg{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;background:var(--canvas)}
 .planbox.mode svg{cursor:crosshair}
 .lvpills{position:absolute;top:calc(var(--st) + 10px);left:12px;right:12px;z-index:5;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;pointer-events:none}
