@@ -45,4 +45,24 @@ const done=p=>p.waitForFunction(()=>window.__ht.ev('cur.quick&&cur.quick.st==="d
   await p.evaluate(()=>{window.__say=""});await p.setInputFiles('#card input[data-quick]',PHOTO);await p.waitForSelector("#fVoice");
   await p.waitForTimeout(500);await p.screenshot({path:"/tmp/qt/sheet"+(withAI?"-ai":"")+".png"});
   await ctx.close()}
+ // iPhone: the keyboard microphone; the text is cleaned up when the keyboard closes, or on Save
+ {const ctx=await b.newContext({locale:"ru-RU",viewport:{width:390,height:844},hasTouch:true,userAgent:"Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"});await ctx.addInitScript(SR);
+  const p=await ctx.newPage();p.on("pageerror",e=>{console.log("pageerror",e.message);fail++});
+  await p.goto("http://127.0.0.1:8771/index.html");await p.click("#wDemo");await p.waitForTimeout(1000);
+  await E(p,'cur.level="L2";cur.room=null;renderLevels();renderPlan()');await p.waitForTimeout(300);
+  await p.setInputFiles('#card input[data-quick]',PHOTO);await p.waitForSelector("#fVoice");await p.waitForTimeout(300);
+  ok(await E(p,"!rec"),"iPhone: no automatic start");
+  await p.click("#fVoice");await p.waitForTimeout(200);
+  ok(await E(p,'document.activeElement===$("fTitle")&&cur.quick.st==="kb"'),"iPhone: the big button opens the keyboard");
+  await p.fill("#fTitle","ну короче в спальне 3 дырка в стене");await E(p,'$("fTitle").blur()');
+  await p.waitForFunction(()=>window.__ht.ev('cur.quick&&cur.quick.st==="done"'),null,{timeout:5000});
+  const r=await E(p,'({t:$("fTitle").value,room:room(cur.edit.room).name})');console.log(JSON.stringify(r));
+  ok(r.t==="Отверстие в стене"&&r.room==="Спальня 3","iPhone: keyboard text cleaned, room found");
+  await p.click("#fSave");await p.waitForTimeout(300);
+  // straight to Save without leaving the field
+  await p.setInputFiles('#card input[data-quick]',PHOTO);await p.waitForSelector("#fVoice");
+  await p.fill("#fTitle","э-э в спальне 2 лампочка не горит");await E(p,"saveDefect()");await p.waitForTimeout(400);
+  const d=await E(p,'(()=>{const d=S.defects[S.defects.length-1];return{t:d.title,room:room(d.room).name,inside:inPoly(d.x,d.y,room(d.room).pts)}})()');console.log(JSON.stringify(d));
+  ok(d.t==="Светильник не работает","iPhone: cleaned on Save");ok(d.inside,"iPhone: pin inside the named room "+d.room);
+  await ctx.close()}
  await b.close();srv.close();console.log(fail?fail+" failed":"all passed");process.exit(fail?1:0)})();

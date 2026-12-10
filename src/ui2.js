@@ -39,7 +39,7 @@ async function drawDefect(){const d=cur.edit,dd=cur.draftD;const L=lvl(d.level);
   ${!nw&&(d.log||[]).length?`<div class="ghead">${T("History","История")}</div><div class="group">${d.log.slice().reverse().map(e=>`<div class="cell"><span class="grow"><span class="t" style="font-size:.94rem">${esc(LOGTXT(e.a))}</span>${e.note?`<span class="s">${esc(e.note)}</span>`:""}</span><span class="v" style="font-size:.82rem">${esc(fmtT(e.t))}</span></div>`).join("")}</div>`:""}
   ${nw?`<button class="btn big" id="fSave2">${T("Save defect","Сохранить замечание")}</button>`:`<div class="group"><button class="cell act" id="fShare">${IC.share}<span class="grow">${T("Send this defect as a picture","Отправить замечание картинкой")}</span></button>${d.level&&!d.noloc?`<button class="cell act" id="fShow"><span class="grow">${T("Show on the plan","Показать на плане")}</span></button>`:""}<button class="cell act" id="fSame"><span class="grow">${T("New defect at the same spot","Новое замечание в этом же месте")}</span></button><button class="cell danger" id="fDel"><span class="grow">${T("Delete defect","Удалить замечание")}</span></button></div>
    <p class="gfoot" style="margin-top:-18px">${T("Added","Создано")} ${fmtY(d.created)}${d.closed?` · ${T("closed","закрыто")} ${fmtY(d.closed)}`:""} · ${T("changes are saved when you close","изменения сохраняются при закрытии")}</p>`}
- </div>`);bindDefect();if(!hasSR&&!AI.d)$("fMic").classList.add("kb");if($("fVoice"))$("fVoice").onclick=()=>listen(false);if($("fWhere"))$("fWhere").onclick=()=>{const r=$("fRoom");r.scrollIntoView({block:"center",behavior:"smooth"});setTimeout(()=>{r.focus();try{r.showPicker()}catch(e){}},350)}}
+ </div>`);bindDefect();if(!hasSR&&!AI.d)$("fMic").classList.add("kb");if($("fVoice"))$("fVoice").onclick=()=>listen(false);$("fTitle").addEventListener("blur",()=>setTimeout(onTitleDone,120));if($("fWhere"))$("fWhere").onclick=()=>{const r=$("fRoom");r.scrollIntoView({block:"center",behavior:"smooth"});setTimeout(()=>{r.focus();try{r.showPicker()}catch(e){}},350)}}
 function applyLib(k){const l=libOf(k);if(!l)return;const d=cur.edit,dd=cur.draftD;const t=$("fTitle");const prevLib=dd.lib;
  if(!t.value.trim()||(prevLib&&(t.value===libText(prevLib,"en")||t.value===libText(prevLib,"ru"))))t.value=libText(k);dd.lib=k;dd.trade=l[1];$("fTrade").value=l[1];
  const w=S.tradeWho&&S.tradeWho[l[1]];if(w&&S.who.includes(w)&&isNew()){dd.who=w;$("fWho").querySelectorAll("button[data-v]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===w))}
@@ -73,7 +73,7 @@ function cancelDefect(){const d=cur.edit;if(!d){closeSheet();return}const refs=n
 // the sheet's back gesture: tap outside, Escape
 function sheetBack(){const k=cur.sheetKind;if(k==="defect"){isNew()?cancelDefect():saveDefect(true)}else if((k==="lib"||k==="markup")&&cur.edit){cur.sheetKind="defect";drawDefect()}else{closeSheet();if(k==="check"||k==="hand"){renderCard();renderMarks()}}}
 // applies the form to the defect; returns false if there is nothing to save
-async function commitDefect(quiet){const d=cur.edit,dd=cur.draftD;if(!d||!$("fTitle"))return false;let t=$("fTitle").value.trim();
+async function commitDefect(quiet){const d=cur.edit,dd=cur.draftD;if(!d||!$("fTitle"))return false;quickCleanNow();let t=$("fTitle").value.trim();
  if(!t&&d.n)t=cur.snapshot.title||T("See photo","См. фото");
  if(!t&&!cur.photos.length){if(!quiet){toast(T("Add a photo or a few words","Добавьте фото или пару слов"));$("fTitle").focus()}return false}
  if(!t)t=T("See photo","См. фото");const was=d.status;
