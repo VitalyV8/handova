@@ -74,7 +74,7 @@ document.addEventListener("change",e=>{const i=e.target.closest&&e.target.closes
 
 // the big button under the photo of a new defect
 function voiceBlock(){const q=cur.quick;if(!q||!isNew())return"";const st=q.st||"idle";if(st==="done")return"";
- const t=st==="on"?[T("Listening…","Слушаю…"),T("Tap when you are done","Нажмите, когда закончите")]:st==="think"?[T("Writing it up…","Формулирую…"),T("A second","Секунду")]:[T("Say what is wrong","Скажите, что не так"),T("Tap and speak. The text is written for you, the room is found by its name","Нажмите и говорите. Текст запишется сам, комната найдётся по названию")];
+ const t=st==="kb"?[T("Speak into the keyboard","Говорите в клавиатуру"),T("Microphone key on the keyboard, then Done. The text is cleaned up by itself","Микрофон на клавиатуре, потом «Готово». Текст поправится сам")]:st==="on"?[T("Listening…","Слушаю…"),T("Tap when you are done","Нажмите, когда закончите")]:st==="think"?[T("Writing it up…","Формулирую…"),T("A second","Секунду")]:[T("Say what is wrong","Скажите, что не так"),T("Tap and speak. The text is written for you, the room is found by its name","Нажмите и говорите. Текст запишется сам, комната найдётся по названию")];
  return`<button type="button" class="voice${st==="on"?" on":""}${st==="think"?" think":""}" id="fVoice">${st==="think"?'<span class="spin"></span>':IC.mic}<span><b>${t[0]}</b><span>${t[1]}</span></span></button>`}
 function setVoice(st){if(cur.quick)cur.quick.st=st;const v=$("fVoice");if(!v)return;const h=voiceBlock();if(!h){v.remove();return}v.outerHTML=h;$("fVoice").onclick=()=>listen(false)}
 function whereLine(d){const q=cur.quick;if(d.noloc||!d.room)return T("No spot on the plan","Без места на плане");
@@ -83,36 +83,50 @@ function whereLine(d){const q=cur.quick;if(d.noloc||!d.room)return T("No spot on
 
 // ---------- listening: Claude's dictation, the browser's, or the keyboard microphone ----------
 let rec=null;
+// on iPhone and iPad the page's own speech recognition does not work from the Home Screen icon or inside Claude, and often not at all:
+// the keyboard microphone always works, so the text goes there and is cleaned up when the keyboard closes
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1;
+let srBad=false;
+function useKeyboard(){const t=$("fTitle");if(!t)return;setVoice("kb");t.focus();t.scrollIntoView({block:"center",behavior:"smooth"});
+ toast(T("Tap the microphone on the keyboard and speak, then tap Done","Нажмите микрофон на клавиатуре и говорите, потом «Готово»"),4500)}
 function listen(auto){const t=$("fTitle");if(!t)return;
- if(rec){rec.stop();return}
+ if(rec){const r=rec;r.stop();// some browsers never report the end: do not stay stuck
+  setTimeout(()=>{if(rec===r){rec=null;const m=$("fMic");if(m)m.classList.remove("on");setVoice("idle")}},800);return}
+ if(!AI.d&&(IOS||srBad)){if(!auto)useKeyboard();return}
  const base=t.value.trim();const put=s=>{const v=$("fTitle");if(v)v.value=(base?base+" ":"")+(s?s.charAt(0).toUpperCase()+s.slice(1):"")};
  const on=()=>{const m=$("fMic");if(m)m.classList.add("on");setVoice("on")};
  const off=said=>{rec=null;const m=$("fMic");if(m)m.classList.remove("on");if(said&&said.trim())afterSpeech(base,said.trim());else setVoice("idle")};
  if(AI.d){const d=AI.d;let fin="",part="",done=false;
   const end=()=>{if(done)return;done=true;AI.h=null;off((fin+" "+part).trim())};
   // the handlers are set once, they pass to the listening that is going on now
-  if(!AI.hooked){AI.hooked=true;d.onPartial(e=>AI.h&&AI.h.p(e.text||""));d.onFinal(e=>AI.h&&AI.h.f(e.text||""));d.onState(e=>{if(e.state==="idle"&&AI.h)AI.h.end()})}
-  AI.h={p:x=>{part=x;put((fin+" "+part).trim())},f:x=>{fin=(fin+" "+x).trim();part="";put(fin)},end};
-  rec={stop:async()=>{try{await d.stop()}catch(e){}end()}};
+  if(!AI.hooked){AI.hooked=true;d.onPartial(e=>AI.h&&AI.h.p(e.text||""));d.onFinal(e=>AI.h&&AI.h.f(e.text||""));d.onState(e=>{if(!AI.h)return;if(e.state==="idle"){if(AI.h.heard||AI.h.got)AI.h.end()}else AI.h.heard=true})}
+  AI.h={p:x=>{part=x;put((fin+" "+part).trim())},f:x=>{fin=(fin+" "+x).trim();part="";put(fin);if(AI.h)AI.h.got=true},end};
+  rec={stop:async()=>{try{await d.stop()}catch(e){}end()}};setTimeout(()=>{if(AI.h)AI.h.heard=true},1500);
   d.start().then(on,e=>{rec=null;AI.h=null;setVoice("idle");if(!auto)toast(e&&e.code==="not_granted"?T("The microphone is off for this app","Микрофон для приложения выключен"):T("Dictation did not start, tap again","Диктовка не включилась, нажмите ещё раз"),3000)});return}
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SR){if(!auto){t.focus();toast(T("Press the microphone key on the keyboard and speak","Нажмите микрофон на клавиатуре и говорите"),3500)}return}
+ if(!SR){if(!auto)useKeyboard();return}
  try{const r=new SR();r.lang=LANG==="ru"?"ru-RU":"en-US";r.interimResults=true;r.continuous=false;let said="",bad=false;
   r.onresult=e=>{let s="";for(let i=0;i<e.results.length;i++)s+=e.results[i][0].transcript;said=s;put(s)};
-  r.onerror=e=>{bad=true;if(!auto)toast(T("Dictation is not available, use the keyboard microphone","Диктовка недоступна, используйте микрофон на клавиатуре"),3500)};
+  r.onerror=e=>{bad=true;if(e&&/not-allowed|service-not-allowed|audio-capture|language-not-supported/.test(e.error||""))srBad=true;if(!said&&!auto)setTimeout(useKeyboard,50)};
   r.onend=()=>off(bad&&!said?"":said);rec={stop:()=>{try{r.stop()}catch(e){}}};r.start();on()}
- catch(e){rec=null;setVoice("idle");if(!auto){t.focus();toast(T("Press the microphone key on the keyboard","Нажмите микрофон на клавиатуре"),3000)}}}
+ catch(e){rec=null;srBad=true;setVoice("idle");if(!auto)useKeyboard()}}
 function dictate(){listen(false)}
 
+function onTitleDone(){const t=$("fTitle"),q=cur.quick;if(!t||!q||!isNew()||rec||q.st==="think")return;const v=t.value.trim();if(!v||v===q.last)return;
+ if(q.st!=="kb"&&q.st!=="idle"&&q.st)return;afterSpeech("",v)}
+// saved straight from the keyboard: clean the words and find the room without waiting for Claude
+function quickCleanNow(){const t=$("fTitle"),q=cur.quick,d=cur.edit;if(!t||!q||!isNew()||q.st==="done"||q.st==="think")return;const v=t.value.trim();if(!v||v===q.last)return;
+ let x=v;const m=roomFromWords(v,d.room);if(m){x=dropRoomWords(v,m.used);const r=m.r;d.level=r.level;d.room=r.id;Object.assign(d,spotIn(r));d.noloc=false;const sel=$("fRoom");if(sel){if(![...sel.options].some(o=>o.value===r.id))sel.add(new Option(r.name,r.id));sel.value=r.id}}
+ const c=tidyText(x);const lb=libFor(c);t.value=lb&&lb.all&&words(libText(lb.k)).length<=words(c).length+1?libText(lb.k):c;if(lb)applyLib(lb.k);smartParse();q.last=t.value}
 // ---------- after the words: room, clean text, then Claude's wording ----------
-async function afterSpeech(base,said){const d=cur.edit;if(!d)return;const t=$("fTitle");if(!t)return;let text=said;
+async function afterSpeech(base,said){const d=cur.edit;if(!d)return;const t=$("fTitle");if(!t)return;let text=said;if(cur.quick)cur.quick.st="think";
  if(isNew()){const m=roomFromWords(said,d.room);if(m){text=dropRoomWords(said,m.used);if(m.r.id!==d.room||d.noloc){await moveTo(m.r,"voice")}else if(cur.quick)cur.quick.how="voice"}}
  const clean=tidyText(text);const lb=libFor(clean);let title=clean;
  if(lb&&lb.all&&words(libText(lb.k)).length<=words(clean).length+1){title=libText(lb.k)}
  const v=$("fTitle");if(!v)return;v.value=base?base+" "+title.charAt(0).toLowerCase()+title.slice(1):title;
  if(lb)applyLib(lb.k);smartParse();
  if(cur.quick)cur.quick.raw=said;
- if(!aiOn()){setVoice("done");drawAiNote();return}
+ if(!aiOn()){setVoice("done");if(cur.quick)cur.quick.last=v.value.trim();drawAiNote();return}
  setVoice("think");const ask=v.value;const r=await aiWrite(ask,said);const v2=$("fTitle");
  if(cur.edit!==d||!v2){return}
  if(r&&v2.value===ask){if(r.title)v2.value=r.title;if(cur.quick)cur.quick.ai=r.title||null;
@@ -120,7 +134,7 @@ async function afterSpeech(base,said){const d=cur.edit;if(!d)return;const t=$("f
   if(/^[ABC]$/.test(r.pri||"")&&!cur.priTouched){cur.draftD.pri=r.pri;$("fPri").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===r.pri));if(!cur.dueTouched)$("fDue").value=addDays(PRI[r.pri][2])}
   // the photo shows a kind of room that is only once on this level, and the room was only guessed
   if(isNew()&&r.type&&cur.quick&&cur.quick.how!=="voice"){const L=lvl(d.level);const cur_=room(d.room);if(L&&(!cur_||roomType(cur_.name)!==r.type)){const c=levelRooms(L.id).filter(x=>roomType(x.name)===r.type);if(c.length===1)await moveTo(c[0],"photo")}}}
- setVoice("done");drawAiNote()}
+ setVoice("done");if(cur.quick&&$("fTitle"))cur.quick.last=$("fTitle").value.trim();drawAiNote()}
 async function moveTo(r,how){const d=cur.edit;keepForm();const keepT=$("fTitle")?$("fTitle").value:d.title;d.level=r.level;d.room=r.id;Object.assign(d,spotIn(r));d.noloc=false;if(cur.quick)cur.quick.how=how;
  const st=cur.quick?cur.quick.st:null;await drawDefect();const t=$("fTitle");if(t)t.value=keepT;if(st)setVoice(st)}
 // a line under the text: what was said, and a way back to it
