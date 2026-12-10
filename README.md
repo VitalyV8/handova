@@ -23,4 +23,4 @@ In Claude the same file can share a project with site supervision, contractors a
 
 ## Tests
 
-`tests/` holds the Playwright checks used during development: simulated plan photos (`synth9.py`, `photo9.py`, `eval9.py`) and several people on one shared project with a stand-in for Claude storage (`share9.py`, `mock_claude.js`). Paths inside point to the development machine.
+`tests/` holds the Playwright checks used during development: simulated plan photos (`synth9.py`, `photo9.py`, `eval9.py`) and several people on one shared project with a stand-in for Claude storage (`share9.py`, `mock_claude.js`), and the quick defect from a photo and spoken words (`quick9.js`, Node: `APPDIR=. PHOTO=any.jpg node tests/quick9.js`). Paths inside point to the development machine.
