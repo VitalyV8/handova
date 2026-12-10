@@ -54,7 +54,8 @@ const done=p=>p.waitForFunction(()=>window.__ht.ev('cur.quick&&cur.quick.st==="d
   ok(await E(p,"!rec"),"iPhone: no automatic start");
   await p.click("#fVoice");await p.waitForTimeout(200);
   ok(await E(p,'document.activeElement===$("fTitle")&&cur.quick.st==="kb"'),"iPhone: the big button opens the keyboard");
-  await p.fill("#fTitle","ну короче в спальне 3 дырка в стене");await E(p,'$("fTitle").blur()');
+  ok(await E(p,'!$("fMic")'),"iPhone: no extra microphone by the text");
+  await p.type("#fTitle","ну короче в спальне 3 дырка в стене",{delay:5});// typed in by the keyboard, no Done
   await p.waitForFunction(()=>window.__ht.ev('cur.quick&&cur.quick.st==="done"'),null,{timeout:5000});
   const r=await E(p,'({t:$("fTitle").value,room:room(cur.edit.room).name})');console.log(JSON.stringify(r));
   ok(r.t==="Отверстие в стене"&&r.room==="Спальня 3","iPhone: keyboard text cleaned, room found");

@@ -36,14 +36,18 @@ function dropRoomWords(text,used){if(!used||!used.size)return text;const parts=t
  s=s.replace(/(^|[\s,])(?:в|во|на|у)\s*([,.]|$)/gi,"$1$2").replace(/^\s*(?:в|во|на|у)\s+(?=[,.]|$)/i,"");return s.trim()}
 
 // spoken filler out, a few site words in
-const FILLER=["ну","вот","короче","типа","значит","слушай","смотри","блин","походу","собственно","кстати","эээ","ээ","э","э-э","э-э-э","мм","м-м","эм","ммм","ага","так-то","тут","здесь","вон","просто","вообще","please","um","uh","like"];
-const FILLER2=["как бы","это самое","в общем","в общем-то","так сказать","то есть","вот здесь","вот тут","вон там","как видишь","видишь ли","you know"];
+const FILLER=["ну","вот","короче","типа","значит","слушай","смотри","блин","походу","собственно","кстати","эээ","ээ","э","э-э","э-э-э","мм","м-м","эм","ммм","ага","так-то","тут","здесь","вон","просто","вообще","смотрите","посмотрите","видите","получается","например","кажется","наверное","такой","такая","такое","такие","какой-то","какая-то","какое-то","немножко","чуть-чуть","это","есть","имеется","please","um","uh","like","so","well"];
+const FILLER2=["как бы","это самое","в общем","в общем-то","так сказать","то есть","вот здесь","вот тут","вон там","как видишь","как видите","видишь ли","у нас","у меня","я вижу что","я вижу","мы видим","вот это вот","вот это","тут есть","здесь есть","you know","i mean"];
 const SITE=[[/дырк[аиуе]?/,"отверстие"],[/дырочк[аиуе]?/,"отверстие"],[/царапк[аиуе]?/,"царапина"],[/лампочк[аиуе]?/,"светильник"],[/не горит/,"не работает"],[/кривая/,"неровная"],[/кривой/,"неровный"],[/кривое/,"неровное"],[/криво/,"неровно"],[/косо/,"с перекосом"],[/болтается/,"шатается"],[/покоцан[аоы]?/,"повреждено"],[/заляпан[аоы]?/,"загрязнено"],[/грязно/,"загрязнение"],[/мазня/,"неаккуратная покраска"],[/щелка/,"щель"],[/капает/,"протечка"],[/подтекает/,"протечка"],[/бежит вода/,"протечка"]];
 const B="(^|[^a-zа-яё0-9-])",E="(?=$|[^a-zа-яё0-9-])";
 function tidyText(raw){let s=" "+(raw||"").replace(/\s+/g," ")+" ";
+ // what has to be done is clear from the defect itself: "её надо заделать", "нужно переделать"
+ s=s.replace(/[,.]?\s*(?:и\s+)?(?:(?:её|его|их|это)\s+)?(?:надо|нужно|необходимо|следует|требуется)\s+(?:будет\s+)?[а-яё]+(?:\s+[а-яё]+)?\s*[.!]?\s*$/i," ");
  for(const f of FILLER2)s=s.replace(new RegExp(B+f+E,"gi"),"$1");
  for(const f of FILLER)s=s.replace(new RegExp(B+f+E,"gi"),"$1");
  for(const[re,t]of SITE)s=s.replace(new RegExp(B+re.source+E,"gi"),"$1"+t);
+ // "есть трещина", "имеется скол" at the start: just the defect
+ s=s.replace(/^\s*(?:есть|имеется|присутствует|видна|виден|видно)\s+/i," ");
  s=s.replace(/\s+([,.!?])/g,"$1").replace(/([,.!?])\1+/g,"$1").replace(/(^|\s)[,.]+/g,"$1").replace(/\s+/g," ").trim().replace(/^[,.\-–\s]+|[,\-–\s]+$/g,"").replace(/\.$/,"");
  return s?s.charAt(0).toUpperCase()+s.slice(1):""}
 // the phrase from the library that says the same thing, if the words say little more than it
@@ -74,7 +78,7 @@ document.addEventListener("change",e=>{const i=e.target.closest&&e.target.closes
 
 // the big button under the photo of a new defect
 function voiceBlock(){const q=cur.quick;if(!q||!isNew())return"";const st=q.st||"idle";if(st==="done")return"";
- const t=st==="kb"?[T("Speak into the keyboard","Говорите в клавиатуру"),T("Microphone key on the keyboard, then Done. The text is cleaned up by itself","Микрофон на клавиатуре, потом «Готово». Текст поправится сам")]:st==="on"?[T("Listening…","Слушаю…"),T("Tap when you are done","Нажмите, когда закончите")]:st==="think"?[T("Writing it up…","Формулирую…"),T("A second","Секунду")]:[T("Say what is wrong","Скажите, что не так"),T("Tap and speak. The text is written for you, the room is found by its name","Нажмите и говорите. Текст запишется сам, комната найдётся по названию")];
+ const t=st==="kb"?[T("Tap 🎤 on the keyboard and speak","Нажмите 🎤 на клавиатуре и говорите"),T("When you stop, the text is shortened by itself","Когда замолчите, текст сам сократится")]:st==="on"?[T("Listening…","Слушаю…"),T("Tap when you are done","Нажмите, когда закончите")]:st==="think"?[T("Writing it up…","Формулирую…"),T("A second","Секунду")]:IOS&&!AI.d?[T("Say what is wrong","Скажите, что не так"),T("Tap here, then 🎤 on the keyboard. The text is shortened and the room found by itself","Нажмите сюда, потом 🎤 на клавиатуре. Текст сократится, комната найдётся сама")]:[T("Say what is wrong","Скажите, что не так"),T("Tap and speak. The text is written for you, the room is found by its name","Нажмите и говорите. Текст запишется сам, комната найдётся по названию")];
  return`<button type="button" class="voice${st==="on"?" on":""}${st==="think"?" think":""}" id="fVoice">${st==="think"?'<span class="spin"></span>':IC.mic}<span><b>${t[0]}</b><span>${t[1]}</span></span></button>`}
 function setVoice(st){if(cur.quick)cur.quick.st=st;const v=$("fVoice");if(!v)return;const h=voiceBlock();if(!h){v.remove();return}v.outerHTML=h;$("fVoice").onclick=()=>listen(false)}
 function whereLine(d){const q=cur.quick;if(d.noloc||!d.room)return T("No spot on the plan","Без места на плане");
@@ -88,7 +92,7 @@ let rec=null;
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1;
 let srBad=false;
 function useKeyboard(){const t=$("fTitle");if(!t)return;setVoice("kb");t.focus();t.scrollIntoView({block:"center",behavior:"smooth"});
- toast(T("Tap the microphone on the keyboard and speak, then tap Done","Нажмите микрофон на клавиатуре и говорите, потом «Готово»"),4500)}
+ }
 function listen(auto){const t=$("fTitle");if(!t)return;
  if(rec){const r=rec;r.stop();// some browsers never report the end: do not stay stuck
   setTimeout(()=>{if(rec===r){rec=null;const m=$("fMic");if(m)m.classList.remove("on");setVoice("idle")}},800);return}
@@ -112,7 +116,9 @@ function listen(auto){const t=$("fTitle");if(!t)return;
  catch(e){rec=null;srBad=true;setVoice("idle");if(!auto)useKeyboard()}}
 function dictate(){listen(false)}
 
-function onTitleDone(){const t=$("fTitle"),q=cur.quick;if(!t||!q||!isNew()||rec||q.st==="think")return;const v=t.value.trim();if(!v||v===q.last)return;
+// keyboard dictation types the words in: when they stop coming for a moment, the text is cleaned up by itself
+function onTitleInput(){clearTimeout(onTitleInput.t);const q=cur.quick;if(!q||!isNew()||rec||q.st==="done"||q.st==="think")return;onTitleInput.t=setTimeout(onTitleDone,2200)}
+function onTitleDone(){clearTimeout(onTitleInput.t);const t=$("fTitle"),q=cur.quick;if(!t||!q||!isNew()||rec||q.st==="think")return;const v=t.value.trim();if(!v||v===q.last)return;
  if(q.st!=="kb"&&q.st!=="idle"&&q.st)return;afterSpeech("",v)}
 // saved straight from the keyboard: clean the words and find the room without waiting for Claude
 function quickCleanNow(){const t=$("fTitle"),q=cur.quick,d=cur.edit;if(!t||!q||!isNew()||q.st==="done"||q.st==="think")return;const v=t.value.trim();if(!v||v===q.last)return;
